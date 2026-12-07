@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fraud-detection"
+description = "Modelos de classificação para detectar fraudes em transações de cartão de crédito"
+readme = "README.md"
+requires-python = ">=3.13"
+dynamic = ["version", "dependencies"]
+
+[tool.setuptools.dynamic]
+version = { attr = "fraud_detection.__version__" }
+dependencies = { file = ["requirements.txt"] }
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.6",
+    "ipykernel==7.4.0",
+    "nbconvert==7.17.2",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+src = ["src"]
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "D"]
+# X e X_train seguem a convenção do scikit-learn para a matriz de variáveis
+ignore = ["N803", "N806"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
