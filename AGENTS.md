@@ -19,6 +19,7 @@ Antes de commitar, os dois comandos do ruff precisam passar. Ao concluir uma tar
 
 - Código em inglês; comentários, docstrings e textos em português.
 - Funções no pacote, nunca no notebook.
+- Gráficos usam só as cores e funções de `src/fraud_detection/viz/theme.py`.
 - Dependências fixadas nas versões do runtime do Colab (`pip-freeze.txt` em <https://github.com/googlecolab/backend-info>).
 - Commits: Conventional Commits com descrição em português, só a linha de título. Ex.: `feat(config): adiciona constantes do projeto`.
 
