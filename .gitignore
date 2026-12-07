@@ -1,0 +1,32 @@
+# Dados: o dataset é lido pelo link e passa do limite de 100 MB do GitHub
+*.csv
+data/
+
+# Preferências pessoais do Claude Code
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Ferramentas
+.ruff_cache/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
