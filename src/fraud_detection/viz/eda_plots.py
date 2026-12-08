@@ -10,16 +10,15 @@ import seaborn as sns
 from matplotlib.axes import Axes
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, MultipleLocator
+from matplotlib.ticker import FuncFormatter
 
 from fraud_detection.config import (
     AMOUNT_COLUMN,
     FRAUD_CLASS,
     LOG_AMOUNT_COLUMN,
-    SECONDS_PER_HOUR,
     TARGET_COLUMN,
-    TIME_COLUMN,
 )
+from fraud_detection.data import FRAUD_RATE_COLUMN
 from fraud_detection.viz.theme import (
     AXIS_COLOR,
     BACKGROUND,
@@ -41,12 +40,8 @@ LABEL_MARGIN: Final = 1.25
 PERCENT_DECIMALS: Final = 2
 
 # Eixos das variáveis com unidade conhecida
-AXIS_LABELS: Final = {
-    AMOUNT_COLUMN: "Valor da transação",
-    TIME_COLUMN: "Horas desde a primeira transação",
-}
+AXIS_LABELS: Final = {AMOUNT_COLUMN: "Valor da transação"}
 LOG_TICKS: Final = (0, 1, 10, 100, 1_000, 10_000)
-HOUR_TICK_STEP: Final = 6
 
 # Densidades sobrepostas: preenchimento leve para as duas classes aparecerem
 FILL_ALPHA: Final = 0.15
@@ -104,30 +99,55 @@ def plot_class_balance(balance: pd.DataFrame) -> Figure:
     return fig
 
 
-def plot_distribution_by_class(
-    df: pd.DataFrame, column: str, title: str, log_scale: bool = False
-) -> Figure:
-    """Sobrepõe a densidade de uma variável nas transações normais e nas fraudes.
+def plot_fraud_rate(rates: pd.DataFrame, title: str, xlabel: str) -> Figure:
+    """Desenha a taxa de fraude de cada grupo, com a taxa geral como referência.
 
-    Cada curva é normalizada dentro da própria classe; assim a fraude aparece
-    mesmo sendo muito mais rara.
+    Acima de cada barra vai o número de fraudes do grupo: uma taxa calculada
+    com poucas fraudes é menos estável.
 
     Args:
-        df: Base de transações.
-        column: Variável a comparar.
+        rates: Tabela de ``data.compute_fraud_rate``, com os grupos na ordem
+            em que devem aparecer.
         title: Frase com a conclusão do gráfico.
-        log_scale: Se verdadeiro, usa ``log(1 + x)`` no eixo, para variáveis
-            com cauda longa e valores iguais a zero.
+        xlabel: Nome do agrupamento, para o eixo x.
 
     Returns:
-        Figura com as duas densidades e legenda.
+        Figura com uma barra por grupo e a linha da taxa geral.
     """
-    fig, ax = plt.subplots(figsize=(9, 4), layout="constrained")
-    _draw_class_densities(ax, _scale(df[column], log_scale), df[TARGET_COLUMN])
-    _format_value_axis(ax, column, log_scale)
-    ax.set_ylabel("Densidade")
-    ax.legend()
-    set_title(ax, title, "Densidade normalizada dentro de cada classe")
+    values = rates[FRAUD_RATE_COLUMN].tolist()
+    frauds = rates["Fraudes"].tolist()
+    overall = sum(frauds) / rates["Transações"].sum() * 100
+    positions = range(len(values))
+
+    fig, ax = plt.subplots(figsize=(10, 4), layout="constrained")
+    ax.bar(positions, values, width=0.7, color=CLASS_COLORS[FRAUD_CLASS])
+    for position, value, count in zip(positions, values, frauds, strict=True):
+        ax.annotate(
+            format_number_br(count),
+            xy=(position, value),
+            xytext=(0, 3),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=8,
+            color=TEXT_SECONDARY,
+            # Fundo branco para a linha de referência não cortar o número
+            bbox={"facecolor": BACKGROUND, "edgecolor": "none", "pad": 1},
+        )
+    ax.axhline(overall, color=TEXT_PRIMARY, linewidth=1, zorder=1)
+    ax.set_xticks(positions, [str(group) for group in rates.index])
+    ax.tick_params(axis="x", length=0)
+    ax.yaxis.set_major_formatter(
+        FuncFormatter(lambda value, _: format_percent_br(value / 100, PERCENT_DECIMALS))
+    )
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("Taxa de fraude")
+    set_title(
+        ax,
+        title,
+        f"Linha: taxa geral de {format_percent_br(overall / 100, PERCENT_DECIMALS)}"
+        " · número acima da barra: fraudes no grupo",
+    )
     return fig
 
 
@@ -207,7 +227,7 @@ def plot_target_correlation(correlation: pd.Series) -> Figure:
     strongest = correlation.abs().nlargest(TOP_FEATURES_IN_TITLE).index.tolist()
     set_title(
         ax,
-        f"{_join_names(strongest)} são as variáveis mais ligadas à fraude",
+        f"{_join_names(strongest)} têm a correlação mais forte com a fraude",
         "Correlação de Pearson de cada variável com a classe, na base completa",
     )
     return fig
@@ -320,16 +340,11 @@ def _scale(values: pd.Series, log_scale: bool) -> pd.Series:
 
 
 def _format_value_axis(ax: Axes, column: str, log_scale: bool) -> None:
-    """Escreve o eixo x na unidade da variável: valor real, horas ou número."""
+    """Escreve o eixo x em valores reais, mesmo quando a escala é log."""
     label = AXIS_LABELS.get(column, column)
     if log_scale:
         ax.set_xticks(np.log1p(LOG_TICKS), [format_number_br(t) for t in LOG_TICKS])
         label = f"{label} (escala log)"
-    elif column == TIME_COLUMN:
-        ax.xaxis.set_major_locator(MultipleLocator(HOUR_TICK_STEP * SECONDS_PER_HOUR))
-        ax.xaxis.set_major_formatter(
-            FuncFormatter(lambda value, _: format_number_br(value / SECONDS_PER_HOUR))
-        )
     else:
         ax.xaxis.set_major_formatter(
             FuncFormatter(lambda value, _: format_number_br(value))
