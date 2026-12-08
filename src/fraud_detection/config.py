@@ -17,5 +17,6 @@ TEST_SIZE: Final = 0.2
 
 # Colunas da base
 TARGET_COLUMN: Final = "Class"
+FRAUD_CLASS: Final = 1
 AMOUNT_COLUMN: Final = "Amount"
 TIME_COLUMN: Final = "Time"
