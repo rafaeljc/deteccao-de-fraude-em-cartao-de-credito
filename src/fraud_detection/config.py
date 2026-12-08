@@ -21,5 +21,10 @@ FRAUD_CLASS: Final = 1
 AMOUNT_COLUMN: Final = "Amount"
 TIME_COLUMN: Final = "Time"
 
+# Variáveis criadas na preparação dos dados
+LOG_AMOUNT_COLUMN: Final = "Amount_log"
+HOUR_COLUMN: Final = "Hour"
+
 # Unidade de Time: segundos desde a primeira transação
 SECONDS_PER_HOUR: Final = 3600
+HOURS_PER_DAY: Final = 24
