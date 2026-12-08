@@ -68,3 +68,47 @@ def summarize_class_balance(
             "Proporção": df[column].value_counts(normalize=True),
         }
     ).sort_index()
+
+
+def describe_by_class(
+    df: pd.DataFrame, column: str, target: str = TARGET_COLUMN
+) -> pd.DataFrame:
+    """Calcula as estatísticas descritivas de uma coluna separadas por classe.
+
+    Args:
+        df: Base de transações.
+        column: Coluna a descrever.
+        target: Nome da coluna da classe.
+
+    Returns:
+        Tabela com uma linha por classe e as estatísticas nas colunas.
+    """
+    return df.groupby(target)[column].describe()
+
+
+def compute_target_correlation(
+    df: pd.DataFrame, target: str = TARGET_COLUMN
+) -> pd.Series:
+    """Calcula a correlação de cada variável com a classe.
+
+    Args:
+        df: Base de transações.
+        target: Nome da coluna da classe.
+
+    Returns:
+        Série indexada pelo nome da variável, em ordem crescente.
+    """
+    return df.corr()[target].drop(target).sort_values()
+
+
+def select_top_features(correlation: pd.Series, n: int) -> list[str]:
+    """Escolhe as variáveis com a correlação mais forte, positiva ou negativa.
+
+    Args:
+        correlation: Correlação de cada variável com a classe.
+        n: Quantidade de variáveis.
+
+    Returns:
+        Nomes das variáveis, da correlação mais forte para a mais fraca.
+    """
+    return correlation.abs().nlargest(n).index.tolist()
