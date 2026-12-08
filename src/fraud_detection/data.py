@@ -3,12 +3,15 @@
 from typing import Final
 
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 from fraud_detection.config import (
     AMOUNT_RANGE_EDGES,
     AMOUNT_RANGE_LABELS,
     DATA_URL,
+    RANDOM_STATE,
     TARGET_COLUMN,
+    TEST_SIZE,
     TIME_COLUMN,
 )
 
@@ -152,6 +155,62 @@ def split_features_target(
         As variáveis (``X``) e a classe (``y``).
     """
     return df.drop(columns=target), df[target]
+
+
+def split_train_test(
+    X: pd.DataFrame, y: pd.Series
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series, pd.Series]:
+    """Divide as transações em treino e teste, com a mesma taxa de fraude.
+
+    A divisão é aleatória e estratificada pela classe: sem isso, com tão
+    poucas fraudes, o teste poderia ficar com proporção bem diferente da base.
+
+    Args:
+        X: Variáveis explicativas.
+        y: Classe de cada transação.
+
+    Returns:
+        ``X_train``, ``X_test``, ``y_train`` e ``y_test``, nessa ordem.
+    """
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=TEST_SIZE, stratify=y, random_state=RANDOM_STATE
+    )
+    return X_train, X_test, y_train, y_test
+
+
+def count_shared_rows(first: pd.DataFrame, second: pd.DataFrame) -> int:
+    """Conta as linhas distintas que aparecem, idênticas, nos dois conjuntos.
+
+    Args:
+        first: Primeiro conjunto, por exemplo o treino.
+        second: Segundo conjunto, com as mesmas colunas.
+
+    Returns:
+        Quantidade de linhas distintas presentes nos dois.
+    """
+    shared = first.drop_duplicates().merge(second.drop_duplicates(), how="inner")
+    return len(shared)
+
+
+def summarize_split(y_train: pd.Series, y_test: pd.Series) -> pd.DataFrame:
+    """Compara a quantidade de transações e de fraudes no treino e no teste.
+
+    Args:
+        y_train: Classe das transações de treino.
+        y_test: Classe das transações de teste.
+
+    Returns:
+        Tabela com uma linha por conjunto e as colunas ``Transações``,
+        ``Fraudes`` e ``FRAUD_RATE_COLUMN``.
+    """
+    parts = {"Treino": y_train, "Teste": y_test}
+    return pd.DataFrame(
+        {
+            "Transações": {name: len(y) for name, y in parts.items()},
+            "Fraudes": {name: int(y.sum()) for name, y in parts.items()},
+            FRAUD_RATE_COLUMN: {name: y.mean() * 100 for name, y in parts.items()},
+        }
+    )
 
 
 def summarize_class_balance(
