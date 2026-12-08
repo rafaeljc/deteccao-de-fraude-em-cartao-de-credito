@@ -15,16 +15,19 @@ from matplotlib.ticker import FuncFormatter, MultipleLocator
 from fraud_detection.config import (
     AMOUNT_COLUMN,
     FRAUD_CLASS,
+    LOG_AMOUNT_COLUMN,
     SECONDS_PER_HOUR,
     TARGET_COLUMN,
     TIME_COLUMN,
 )
 from fraud_detection.viz.theme import (
     AXIS_COLOR,
+    BACKGROUND,
     CLASS_COLORS,
     CLASS_LABELS,
     DIVERGING_CMAP,
     FONT_SIZE,
+    NEUTRAL_GRAY,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     format_number_br,
@@ -49,6 +52,8 @@ HOUR_TICK_STEP: Final = 6
 FILL_ALPHA: Final = 0.15
 SMALL_MULTIPLES_COLUMNS: Final = 3
 TOP_FEATURES_IN_TITLE: Final = 3
+HISTOGRAM_BINS: Final = 80
+SKEW_DECIMALS: Final = 2
 
 
 def plot_class_balance(balance: pd.DataFrame) -> Figure:
@@ -240,6 +245,52 @@ def plot_top_features_by_class(
     set_figure_title(
         fig, title, "Densidade normalizada dentro de cada classe, na base completa"
     )
+    return fig
+
+
+def plot_log_transform(
+    df: pd.DataFrame,
+    title: str,
+    column: str = AMOUNT_COLUMN,
+    log_column: str = LOG_AMOUNT_COLUMN,
+) -> Figure:
+    """Compara a distribuição de uma variável antes e depois do ``log1p``.
+
+    Cada painel mostra a assimetria da distribuição: quanto mais perto de zero,
+    mais simétrica ela é.
+
+    Args:
+        df: Base com a coluna original e a coluna em log.
+        title: Frase com a conclusão do gráfico.
+        column: Coluna original.
+        log_column: Coluna com ``log(1 + x)``.
+
+    Returns:
+        Figura com dois histogramas lado a lado.
+    """
+    label = AXIS_LABELS.get(column, column)
+    panels = (
+        (df[column], label, "Antes"),
+        (df[log_column], f"log(1 + {label.lower()})", "Depois do log"),
+    )
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), layout="constrained")
+    for ax, (values, xlabel, name) in zip(axes, panels, strict=True):
+        ax.hist(
+            values,
+            bins=HISTOGRAM_BINS,
+            color=NEUTRAL_GRAY,
+            edgecolor=BACKGROUND,
+            linewidth=0.5,
+        )
+        skew = format_number_br(values.skew(), SKEW_DECIMALS)
+        ax.set_title(f"{name} · assimetria {skew}", fontsize=FONT_SIZE)
+        ax.set_xlabel(xlabel)
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_formatter(
+                FuncFormatter(lambda value, _: format_number_br(value))
+            )
+    axes[0].set_ylabel("Transações")
+    set_figure_title(fig, title, "Distribuição de todas as transações da base")
     return fig
 
 
