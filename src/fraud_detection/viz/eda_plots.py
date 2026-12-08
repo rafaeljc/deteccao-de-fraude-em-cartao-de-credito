@@ -302,7 +302,7 @@ def plot_log_transform(
             edgecolor=BACKGROUND,
             linewidth=0.5,
         )
-        skew = format_number_br(values.skew(), SKEW_DECIMALS)
+        skew = format_number_br(float(values.skew()), SKEW_DECIMALS)
         ax.set_title(f"{name} · assimetria {skew}", fontsize=FONT_SIZE)
         ax.set_xlabel(xlabel)
         for axis in (ax.xaxis, ax.yaxis):
@@ -336,7 +336,9 @@ def _draw_class_densities(ax: Axes, values: pd.Series, classes: pd.Series) -> No
 
 def _scale(values: pd.Series, log_scale: bool) -> pd.Series:
     """Aplica ``log(1 + x)`` quando pedido, preservando os valores iguais a zero."""
-    return np.log1p(values) if log_scale else values
+    if not log_scale:
+        return values
+    return pd.Series(np.log1p(values.to_numpy()), index=values.index, name=values.name)
 
 
 def _format_value_axis(ax: Axes, column: str, log_scale: bool) -> None:
