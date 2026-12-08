@@ -49,6 +49,39 @@ def count_duplicates(df: pd.DataFrame) -> int:
     return int(df.duplicated().sum())
 
 
+def summarize_duplicates_by_class(
+    df: pd.DataFrame, target: str = TARGET_COLUMN
+) -> pd.DataFrame:
+    """Mede, em cada classe, quantas linhas repetem uma linha anterior.
+
+    Args:
+        df: Base de transações.
+        target: Nome da coluna da classe.
+
+    Returns:
+        Tabela indexada pela classe, com as colunas ``Transações``,
+        ``Repetidas`` e ``Proporção`` (fração de repetidas na classe).
+    """
+    repeated = df.duplicated().groupby(df[target]).agg(["size", "sum"])
+    repeated.columns = ["Transações", "Repetidas"]
+    return repeated.assign(Proporção=repeated["Repetidas"] / repeated["Transações"])
+
+
+def split_features_target(
+    df: pd.DataFrame, target: str = TARGET_COLUMN
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Separa as variáveis explicativas da classe.
+
+    Args:
+        df: Base de transações.
+        target: Nome da coluna da classe.
+
+    Returns:
+        As variáveis (``X``) e a classe (``y``).
+    """
+    return df.drop(columns=target), df[target]
+
+
 def summarize_class_balance(
     df: pd.DataFrame, column: str = TARGET_COLUMN
 ) -> pd.DataFrame:
