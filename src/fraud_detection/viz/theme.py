@@ -14,6 +14,8 @@ from matplotlib import cycler
 from matplotlib.axes import Axes
 from matplotlib.colors import Colormap, LinearSegmentedColormap
 from matplotlib.figure import Figure
+from matplotlib.layout_engine import ConstrainedLayoutEngine
+from matplotlib.transforms import ScaledTranslation
 
 # Cores de texto e estrutura
 BACKGROUND: Final = "#ffffff"
@@ -61,6 +63,8 @@ SUBTITLE_SIZE: Final = 10
 TITLE_PAD: Final = 8
 TITLE_PAD_WITH_SUBTITLE: Final = 26
 SUBTITLE_OFFSET: Final = 8
+FIGURE_HEADER_HEIGHT: Final = 44  # em pontos: título, subtítulo e respiro
+POINTS_PER_INCH: Final = 72
 SCREEN_DPI: Final = 110
 EXPORT_DPI: Final = 200
 
@@ -117,6 +121,36 @@ def set_title(ax: Axes, title: str, subtitle: str | None = None) -> None:
             color=TEXT_SECONDARY,
             va="bottom",
         )
+
+
+def set_figure_title(fig: Figure, title: str, subtitle: str) -> None:
+    """Escreve título e subtítulo no topo de uma figura com vários painéis.
+
+    Reserva o espaço do cabeçalho no layout, para os painéis não invadirem o
+    texto. A figura precisa usar ``layout="constrained"``.
+
+    Args:
+        fig: Figura que recebe o cabeçalho.
+        title: Frase com a conclusão do gráfico.
+        subtitle: Contexto do gráfico.
+    """
+    engine = fig.get_layout_engine()
+    if isinstance(engine, ConstrainedLayoutEngine):
+        header = FIGURE_HEADER_HEIGHT / (fig.get_figheight() * POINTS_PER_INCH)
+        engine.set(rect=(0, 0, 1, 1 - header))
+    fig.text(0, 1, title, fontsize=TITLE_SIZE, fontweight="bold", va="top")
+    below_title = ScaledTranslation(
+        0, -(TITLE_SIZE + SUBTITLE_OFFSET) / POINTS_PER_INCH, fig.dpi_scale_trans
+    )
+    fig.text(
+        0,
+        1,
+        subtitle,
+        fontsize=SUBTITLE_SIZE,
+        color=TEXT_SECONDARY,
+        va="top",
+        transform=fig.transFigure + below_title,
+    )
 
 
 def format_number_br(value: float, decimals: int = 0) -> str:
