@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from fraud_detection.config import DATA_URL
+from fraud_detection.config import DATA_URL, TARGET_COLUMN
 
 
 def load_dataset(url: str = DATA_URL) -> pd.DataFrame:
@@ -47,3 +47,24 @@ def count_duplicates(df: pd.DataFrame) -> int:
         Quantidade de linhas idênticas a uma linha anterior.
     """
     return int(df.duplicated().sum())
+
+
+def summarize_class_balance(
+    df: pd.DataFrame, column: str = TARGET_COLUMN
+) -> pd.DataFrame:
+    """Conta as transações de cada classe e a proporção de cada uma na base.
+
+    Args:
+        df: Base de transações.
+        column: Nome da coluna da classe.
+
+    Returns:
+        Tabela indexada pela classe, com as colunas ``Transações`` e
+        ``Proporção`` (fração entre 0 e 1).
+    """
+    return pd.DataFrame(
+        {
+            "Transações": df[column].value_counts(),
+            "Proporção": df[column].value_counts(normalize=True),
+        }
+    ).sort_index()
