@@ -1,8 +1,19 @@
 """Carregamento e inspeção da base de transações."""
 
+from typing import Final
+
 import pandas as pd
 
-from fraud_detection.config import DATA_URL, TARGET_COLUMN
+from fraud_detection.config import (
+    AMOUNT_RANGE_EDGES,
+    AMOUNT_RANGE_LABELS,
+    DATA_URL,
+    TARGET_COLUMN,
+    TIME_COLUMN,
+)
+
+# Coluna da taxa de fraude nas tabelas por grupo
+FRAUD_RATE_COLUMN: Final = "Taxa de fraude (%)"
 
 
 def load_dataset(url: str = DATA_URL) -> pd.DataFrame:
@@ -60,11 +71,72 @@ def summarize_duplicates_by_class(
 
     Returns:
         Tabela indexada pela classe, com as colunas ``Transações``,
-        ``Repetidas`` e ``Proporção`` (fração de repetidas na classe).
+        ``Repetidas`` e ``Repetidas (%)`` (percentual de repetidas na classe).
     """
     repeated = df.duplicated().groupby(df[target]).agg(["size", "sum"])
     repeated.columns = ["Transações", "Repetidas"]
-    return repeated.assign(Proporção=repeated["Repetidas"] / repeated["Transações"])
+    return repeated.assign(
+        **{"Repetidas (%)": repeated["Repetidas"] / repeated["Transações"] * 100}
+    )
+
+
+def count_transactions_per_second(
+    df: pd.DataFrame, column: str = TIME_COLUMN
+) -> pd.Series:
+    """Conta quantas transações dividem cada segundo registrado em ``Time``.
+
+    Args:
+        df: Base de transações.
+        column: Nome da coluna de tempo, em segundos.
+
+    Returns:
+        Série indexada pelo segundo, com a quantidade de transações nele.
+    """
+    return df.groupby(column).size().rename("Transações no mesmo segundo")
+
+
+def bin_amount(amounts: pd.Series) -> pd.Series:
+    """Classifica cada valor de transação em uma das faixas de ``config``.
+
+    Cada faixa inclui o limite superior: 1,00 fica em "até 1" e 10,00 em
+    "1 a 10".
+
+    Args:
+        amounts: Valores das transações.
+
+    Returns:
+        Série categórica com o nome da faixa de cada transação.
+    """
+    return pd.cut(
+        amounts,
+        bins=list(AMOUNT_RANGE_EDGES),
+        labels=list(AMOUNT_RANGE_LABELS),
+        include_lowest=True,
+    ).rename("Faixa de valor")
+
+
+def compute_fraud_rate(
+    df: pd.DataFrame, groups: pd.Series, target: str = TARGET_COLUMN
+) -> pd.DataFrame:
+    """Calcula a taxa de fraude de cada grupo de transações.
+
+    Args:
+        df: Base de transações.
+        groups: Grupo de cada transação, alinhado ao índice da base.
+        target: Nome da coluna da classe.
+
+    Returns:
+        Tabela indexada pelo grupo, com as colunas ``Transações``, ``Fraudes``
+        e ``FRAUD_RATE_COLUMN`` (percentual de fraudes no grupo).
+    """
+    grouped = df[target].groupby(groups, observed=True)
+    return pd.DataFrame(
+        {
+            "Transações": grouped.size(),
+            "Fraudes": grouped.sum(),
+            FRAUD_RATE_COLUMN: grouped.mean() * 100,
+        }
+    )
 
 
 def split_features_target(

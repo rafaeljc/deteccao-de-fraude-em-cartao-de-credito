@@ -25,6 +25,18 @@ TIME_COLUMN: Final = "Time"
 LOG_AMOUNT_COLUMN: Final = "Amount_log"
 HOUR_COLUMN: Final = "Hour"
 
+# Faixas de valor usadas para medir a taxa de fraude na exploração
+AMOUNT_RANGE_EDGES: Final = (0, 1, 10, 50, 100, 500, 1_000, float("inf"))
+AMOUNT_RANGE_LABELS: Final = (
+    "até 1",
+    "1 a 10",
+    "10 a 50",
+    "50 a 100",
+    "100 a 500",
+    "500 a 1.000",
+    "acima de 1.000",
+)
+
 # Unidade de Time: segundos desde a primeira transação
 SECONDS_PER_HOUR: Final = 3600
 HOURS_PER_DAY: Final = 24
