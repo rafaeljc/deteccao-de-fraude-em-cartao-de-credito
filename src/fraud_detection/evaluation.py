@@ -16,6 +16,7 @@ from sklearn.base import BaseEstimator
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
+    classification_report,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -59,6 +60,17 @@ COMPARISON_METRICS: Final = (
 
 # Colunas da tabela que compara limiares: o limiar, as métricas e os erros
 THRESHOLD_METRICS: Final = ("threshold", "recall", "precision", "f1", "tp", "fn", "fp")
+
+
+# Relatório de classificação: nomes das classes, das linhas de média e das colunas
+REPORT_CLASS_NAMES: Final = {NORMAL_CLASS: "Normal", FRAUD_CLASS: "Fraude"}
+REPORT_ROWS: Final = {"macro avg": "Média simples", "weighted avg": "Média ponderada"}
+REPORT_COLUMNS: Final = {
+    "precision": "Precisão",
+    "recall": "Recall",
+    "f1-score": "F1",
+    "support": "Transações",
+}
 
 
 class ProbabilisticClassifier(Protocol):
@@ -268,3 +280,32 @@ def select_best(results: list[ModelResult], min_recall: float) -> ModelResult:
     if not allowed:
         raise ValueError(f"Nenhum modelo atinge o recall mínimo de {min_recall}")
     return max(allowed, key=lambda result: result.metrics["f1"])
+
+
+def classification_report_frame(result: ModelResult) -> pd.DataFrame:
+    """Monta o relatório de classificação do scikit-learn como tabela.
+
+    Traz precisão, recall e F1 das duas classes, com o limiar do resultado, e
+    as médias simples e ponderada entre elas. A acurácia fica de fora: ela já
+    aparece na tabela de métricas.
+
+    Args:
+        result: Resultado do modelo.
+
+    Returns:
+        Tabela com uma linha por classe e por média.
+    """
+    y_pred = np.where(result.y_proba >= result.threshold, FRAUD_CLASS, NORMAL_CLASS)
+    report = classification_report(
+        result.y_true,
+        y_pred,
+        labels=list(REPORT_CLASS_NAMES),
+        target_names=list(REPORT_CLASS_NAMES.values()),
+        output_dict=True,
+        zero_division=0,
+    )
+    rows = [*REPORT_CLASS_NAMES.values(), *REPORT_ROWS]
+    frame = pd.DataFrame([report[row] for row in rows], index=rows)
+    frame = frame.rename(index=REPORT_ROWS, columns=REPORT_COLUMNS)
+    frame[REPORT_COLUMNS["support"]] = frame[REPORT_COLUMNS["support"]].astype(int)
+    return frame
