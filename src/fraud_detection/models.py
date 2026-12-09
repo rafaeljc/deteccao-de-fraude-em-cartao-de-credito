@@ -5,8 +5,12 @@ from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.utils.class_weight import compute_class_weight
 from xgboost import XGBClassifier
 
@@ -43,6 +47,52 @@ def build_logistic_regression(
         max_iter=LOGISTIC_MAX_ITER,
         random_state=RANDOM_STATE,
     )
+
+
+def build_baseline() -> DummyClassifier:
+    """Cria o modelo de referência, que responde "normal" para toda transação.
+
+    Returns:
+        Modelo ainda não treinado.
+    """
+    return DummyClassifier(strategy="most_frequent")
+
+
+def build_scaled_logistic_regression(
+    class_weight: Literal["balanced"] | None = None,
+) -> Pipeline:
+    """Junta a padronização e a regressão logística num ``Pipeline``.
+
+    Na validação cruzada, a média e o desvio da padronização são recalculados
+    em cada fold, só com as transações de treino daquele fold.
+
+    Args:
+        class_weight: Mesmo significado de ``build_logistic_regression``.
+
+    Returns:
+        Pipeline ainda não treinado.
+    """
+    return make_pipeline(StandardScaler(), build_logistic_regression(class_weight))
+
+
+def build_candidates(scale_pos_weight: float) -> dict[str, BaseEstimator]:
+    """Reúne os modelos comparados na validação cruzada, ainda não treinados.
+
+    Args:
+        scale_pos_weight: Peso da fraude no XGBoost.
+
+    Returns:
+        Modelos indexados pelo nome usado nas tabelas e nos gráficos.
+    """
+    return {
+        "Sempre normal": build_baseline(),
+        "Regressão Logística": build_scaled_logistic_regression(),
+        "Regressão Logística balanceada": build_scaled_logistic_regression(
+            class_weight="balanced"
+        ),
+        "Random Forest": build_random_forest(),
+        "XGBoost": build_xgboost(scale_pos_weight),
+    }
 
 
 def build_random_forest() -> RandomForestClassifier:
