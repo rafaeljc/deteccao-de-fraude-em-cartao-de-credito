@@ -18,6 +18,14 @@ TEST_SIZE: Final = 0.2
 # Validação cruzada estratificada no treino, usada para comparar os modelos
 CV_FOLDS: Final = 5
 
+# Regra de escolha do modelo: entre os modelos que encontram pelo menos esta
+# fração das fraudes com o limiar padrão, vence o de maior F1. É uma premissa
+# do projeto, não um número dado pelo negócio
+MIN_RECALL: Final = 0.80
+
+# Limiar mais baixo pedido no desafio, para encontrar mais fraudes
+LOWER_THRESHOLD: Final = 0.3
+
 # Colunas da base
 TARGET_COLUMN: Final = "Class"
 NORMAL_CLASS: Final = 0

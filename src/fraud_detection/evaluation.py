@@ -57,6 +57,10 @@ COMPARISON_METRICS: Final = (
 )
 
 
+# Colunas da tabela que compara limiares: o limiar, as métricas e os erros
+THRESHOLD_METRICS: Final = ("threshold", "recall", "precision", "f1", "tp", "fn", "fp")
+
+
 class ProbabilisticClassifier(Protocol):
     """Qualquer classificador do scikit-learn que estima probabilidades."""
 
@@ -232,3 +236,35 @@ def results_to_frame(
         index=pd.Index([result.name for result in results], name="Modelo"),
     )
     return frame[list(metrics)].rename(columns=METRIC_LABELS)
+
+
+def with_threshold(result: ModelResult, threshold: float) -> ModelResult:
+    """Reavalia o mesmo modelo com outro limiar de decisão.
+
+    Args:
+        result: Resultado do modelo.
+        threshold: Novo limiar a partir do qual a transação é marcada como fraude.
+
+    Returns:
+        Resultado com as mesmas probabilidades e as métricas do novo limiar.
+    """
+    return evaluate(result.name, result.y_true, result.y_proba, threshold)
+
+
+def select_best(results: list[ModelResult], min_recall: float) -> ModelResult:
+    """Escolhe o resultado de maior F1 entre os que atingem o recall mínimo.
+
+    Args:
+        results: Resultados dos modelos.
+        min_recall: Fração mínima das fraudes que precisa ser encontrada.
+
+    Returns:
+        Resultado vencedor.
+
+    Raises:
+        ValueError: Se nenhum resultado atinge o recall mínimo.
+    """
+    allowed = [result for result in results if result.metrics["recall"] >= min_recall]
+    if not allowed:
+        raise ValueError(f"Nenhum modelo atinge o recall mínimo de {min_recall}")
+    return max(allowed, key=lambda result: result.metrics["f1"])
