@@ -1,9 +1,11 @@
 """Construção dos modelos de classificação."""
 
-from typing import Final, Literal
+import time
+from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.utils.class_weight import compute_class_weight
 
@@ -12,6 +14,14 @@ from fraud_detection.config import RANDOM_STATE
 # Com 32 variáveis e mais de 200 mil transações, o padrão de 100 iterações
 # pode não bastar para o otimizador convergir
 LOGISTIC_MAX_ITER: Final = 1000
+
+
+class Trainable(Protocol):
+    """Qualquer modelo com o ``fit`` do scikit-learn."""
+
+    def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:
+        """Treina o modelo com as variáveis e as classes do treino."""
+        ...
 
 
 def build_logistic_regression(
@@ -32,6 +42,53 @@ def build_logistic_regression(
         max_iter=LOGISTIC_MAX_ITER,
         random_state=RANDOM_STATE,
     )
+
+
+def build_random_forest() -> RandomForestClassifier:
+    """Cria o Random Forest com peso maior na classe fraude.
+
+    Os demais hiperparâmetros, como o número de árvores e a profundidade,
+    ficam no padrão do scikit-learn até a busca de hiperparâmetros.
+
+    Returns:
+        Modelo ainda não treinado, que usa todos os núcleos da máquina.
+    """
+    return RandomForestClassifier(
+        class_weight="balanced",
+        n_jobs=-1,
+        random_state=RANDOM_STATE,
+    )
+
+
+def fit_timed(model: Trainable, X: pd.DataFrame, y: pd.Series) -> float:
+    """Treina o modelo e mede quanto tempo o treino levou.
+
+    Args:
+        model: Modelo ainda não treinado; é treinado no próprio objeto.
+        X: Variáveis do treino.
+        y: Classe de cada transação do treino.
+
+    Returns:
+        Duração do treino, em segundos.
+    """
+    start = time.perf_counter()
+    model.fit(X, y)
+    return time.perf_counter() - start
+
+
+def summarize_training_times(seconds: dict[str, float]) -> pd.DataFrame:
+    """Monta a tabela com o tempo de treino de cada modelo.
+
+    Args:
+        seconds: Duração do treino, em segundos, por nome do modelo.
+
+    Returns:
+        Tabela indexada pelo nome do modelo.
+    """
+    return pd.DataFrame(
+        {"Tempo de treino (s)": list(seconds.values())},
+        index=pd.Index(list(seconds), name="Modelo"),
+    ).round(1)
 
 
 def compute_balanced_weights(y: pd.Series) -> pd.Series:
