@@ -28,5 +28,5 @@ Antes de commitar, os dois comandos do ruff precisam passar. Ao concluir uma tar
 
 - Perguntar antes de fazer push, mudar dependências ou apagar arquivos.
 - Nunca instalar fora do `.venv`.
-- Nunca commitar o CSV da base: ela é lida pela URL em `config.DATA_URL`.
+- Nunca commitar o CSV da base: ela é baixada da URL em `config.DATA_URL` para `data/`, que fica fora do Git.
 - Nunca usar emojis.
