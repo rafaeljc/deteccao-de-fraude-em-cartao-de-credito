@@ -270,7 +270,7 @@ def _threshold_note(results: list[ModelResult]) -> str:
     """Frase com o limiar usado, quando ele é o mesmo em todos os modelos."""
     thresholds = {result.threshold for result in results}
     if len(thresholds) > 1:
-        return "Limiar diferente em cada modelo"
+        return "Limiar de cada painel no título"
     return f"Limiar {format_number_br(thresholds.pop(), 2)} em todos os modelos"
 
 
