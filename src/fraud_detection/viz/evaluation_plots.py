@@ -1,4 +1,4 @@
-"""Gráficos de avaliação: matriz de confusão e curvas ROC e de precisão e recall."""
+"""Gráficos de avaliação: matrizes de confusão, comparação de métricas e curvas."""
 
 from collections.abc import Callable
 from typing import Final
@@ -43,6 +43,12 @@ DARK_CELL_THRESHOLD: Final = 0.5
 
 # Largura, em polegadas, de cada painel na comparação de matrizes
 PANEL_WIDTH: Final = 3.8
+
+# Comparação de métricas: um painel por métrica, barras horizontais por modelo
+COMPARED_METRICS: Final = {"recall": "Recall", "precision": "Precisão", "f1": "F1"}
+BAR_HEIGHT_INCHES: Final = 0.55
+VALUE_LABEL_GAP: Final = 0.02
+METRIC_AXIS_LIMIT: Final = 1.2  # espaço à direita para o valor da barra
 
 
 def plot_confusion_matrix(result: ModelResult) -> Figure:
@@ -111,12 +117,9 @@ def plot_confusion_matrices(results: list[ModelResult], title: str) -> Figure:
     fig.supxlabel(
         "Classe prevista", fontsize=FONT_SIZE, color=plt.rcParams["axes.labelcolor"]
     )
-    threshold_note = (
-        f"Limiar {format_number_br(min(thresholds), 2)} em todos os modelos · "
-        if same_threshold
-        else ""
+    set_figure_title(
+        fig, title, f"{_threshold_note(results)} · percentual e cor por classe real"
     )
-    set_figure_title(fig, title, f"{threshold_note}percentual e cor por classe real")
     return fig
 
 
@@ -158,70 +161,117 @@ def _frauds_found(result: ModelResult) -> str:
     return f"{format_number_br(found)} de {format_number_br(total)}"
 
 
-def plot_roc_curves(
-    results: list[ModelResult], highlight: list[str] | None = None
-) -> Figure:
-    """Sobrepõe as curvas ROC dos modelos, com a diagonal de referência.
+def plot_metric_comparison(results: list[ModelResult], title: str) -> Figure:
+    """Compara recall, precisão e F1 dos modelos, um painel por métrica.
+
+    Os painéis compartilham os eixos: os modelos aparecem só no primeiro, e a
+    escala vai de 0 a 1 em todos. Cada barra tem a cor fixa do modelo e o
+    valor escrito na ponta.
 
     Args:
-        results: Resultados dos modelos.
-        highlight: Modelos coloridos, no máximo 3; os demais ficam em cinza.
-            Sem valor, os 3 primeiros são destacados.
+        results: Resultados dos modelos, na ordem das linhas.
+        title: Frase com a conclusão da comparação.
 
     Returns:
-        Figura com uma curva por modelo e a área sob cada curva na legenda.
+        Figura com um painel por métrica.
     """
-    fig, ax = plt.subplots(figsize=(7, 5.5), layout="constrained")
-    ax.plot([0, 1], [0, 1], label="Modelo aleatório", **REFERENCE_STYLE)
-    best = _draw_curves(ax, results, highlight, _roc_points, "roc_auc", "AUC")
-    ax.set(xlim=(0, 1), ylim=(0, 1.01))
-    ax.set_xlabel("Taxa de falsos positivos (normais marcadas como fraude)")
-    ax.set_ylabel("Recall (fraudes encontradas)")
-    ax.legend(loc="lower right")
-    set_title(
-        ax,
-        f"{best.name} tem a maior área sob a curva ROC",
-        "Cada ponto da curva é um limiar de decisão",
+    names = [result.name for result in results]
+    positions = np.arange(len(results))
+    colors = [_model_color(name) for name in names]
+    fig, axes = plt.subplots(
+        1,
+        len(COMPARED_METRICS),
+        figsize=(12, BAR_HEIGHT_INCHES * len(results) + 1.6),
+        layout="constrained",
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    for ax, (metric, label) in zip(axes[0], COMPARED_METRICS.items(), strict=True):
+        values = [result.metrics[metric] for result in results]
+        ax.barh(positions, values, color=colors, height=0.6)
+        for position, value in zip(positions, values, strict=True):
+            ax.text(
+                value + VALUE_LABEL_GAP,
+                position,
+                format_number_br(value, METRIC_DECIMALS),
+                va="center",
+                color=TEXT_PRIMARY,
+            )
+        ax.set_title(label, fontsize=FONT_SIZE, fontweight="bold", loc="left")
+        ax.grid(axis="y", visible=False)
+        ax.grid(axis="x", visible=True)
+        ax.tick_params(axis="y", length=0)
+        ax.label_outer()
+    first = axes[0][0]
+    first.set_yticks(positions, names)
+    first.invert_yaxis()
+    first.set_xlim(0, METRIC_AXIS_LIMIT)
+    first.set_xticks(np.linspace(0, 1, 5))
+    first.xaxis.set_major_formatter(
+        FuncFormatter(lambda value, _: format_number_br(value, 2))
+    )
+    set_figure_title(
+        fig, title, f"{_threshold_note(results)} · valor na ponta da barra"
     )
     return fig
 
 
-def plot_pr_curves(
-    results: list[ModelResult], highlight: list[str] | None = None
+def plot_roc_pr_curves(
+    results: list[ModelResult], title: str, highlight: list[str] | None = None
 ) -> Figure:
-    """Sobrepõe as curvas de precisão e recall, com a proporção de fraude.
+    """Coloca a curva ROC e a de precisão e recall lado a lado.
 
-    A linha de referência é a precisão de um modelo que marca transações ao
-    acaso: igual à proporção de fraudes no conjunto.
+    Os eixos não são compartilhados: o painel ROC tem a taxa de falsos
+    positivos na horizontal, e o de precisão e recall, o recall.
 
     Args:
         results: Resultados dos modelos.
+        title: Frase com a conclusão da comparação.
         highlight: Modelos coloridos, no máximo 3; os demais ficam em cinza.
-            Sem valor, os 3 primeiros são destacados.
+            Sem valor, são destacados os modelos com cor registrada em
+            ``MODEL_COLORS``.
 
     Returns:
-        Figura com uma curva por modelo e a precisão média na legenda.
+        Figura com os dois painéis, com a métrica de cada modelo na legenda.
     """
+    fig, (ax_roc, ax_pr) = plt.subplots(1, 2, figsize=(13, 5.8), layout="constrained")
+
+    ax_roc.plot([0, 1], [0, 1], label="Ao acaso", **REFERENCE_STYLE)
+    _draw_curves(ax_roc, results, highlight, _roc_points, "roc_auc", "AUC")
+    ax_roc.set_xlabel("Taxa de falsos positivos (normais marcadas como fraude)")
+    ax_roc.set_ylabel("Recall (fraudes encontradas)")
+    ax_roc.legend(loc="lower right")
+    ax_roc.set_title("Curva ROC", fontsize=FONT_SIZE, fontweight="bold", loc="left")
+
     prevalence = float(np.mean(results[0].y_true == FRAUD_CLASS))
-    fig, ax = plt.subplots(figsize=(7, 5.5), layout="constrained")
-    ax.axhline(
+    ax_pr.axhline(
         prevalence,
         label=f"Ao acaso ({format_percent_br(prevalence, 2)} de fraudes)",
         **REFERENCE_STYLE,
     )
-    best = _draw_curves(
-        ax, results, highlight, _pr_points, "average_precision", "precisão média"
+    _draw_curves(
+        ax_pr, results, highlight, _pr_points, "average_precision", "precisão média"
     )
-    ax.set(xlim=(0, 1), ylim=(0, 1.01))
-    ax.set_xlabel("Recall (fraudes encontradas)")
-    ax.set_ylabel("Precisão (alertas que eram fraude)")
-    ax.legend(loc="lower left")
-    set_title(
-        ax,
-        f"{best.name} tem a maior precisão média",
-        "Cada ponto da curva é um limiar de decisão",
+    ax_pr.set_xlabel("Recall (fraudes encontradas)")
+    ax_pr.set_ylabel("Precisão (alertas que eram fraude)")
+    ax_pr.legend(loc="lower left")
+    ax_pr.set_title(
+        "Curva de precisão e recall", fontsize=FONT_SIZE, fontweight="bold", loc="left"
     )
+
+    for ax in (ax_roc, ax_pr):
+        ax.set(xlim=(0, 1), ylim=(0, 1.01))
+    set_figure_title(fig, title, "Cada ponto de uma curva é um limiar de decisão")
     return fig
+
+
+def _threshold_note(results: list[ModelResult]) -> str:
+    """Frase com o limiar usado, quando ele é o mesmo em todos os modelos."""
+    thresholds = {result.threshold for result in results}
+    if len(thresholds) > 1:
+        return "Limiar diferente em cada modelo"
+    return f"Limiar {format_number_br(thresholds.pop(), 2)} em todos os modelos"
 
 
 def _draw_curves(
@@ -231,14 +281,15 @@ def _draw_curves(
     points: Callable[[ModelResult], tuple[NDArray, NDArray]],
     metric: str,
     metric_label: str,
-) -> ModelResult:
-    """Desenha uma curva por modelo e devolve o de melhor métrica.
+) -> None:
+    """Desenha uma curva por modelo, com o valor da métrica na legenda.
 
     Os destacados recebem a cor fixa do modelo e um estilo de linha próprio;
     os demais ficam em cinza, atrás deles.
     """
     names = [result.name for result in results]
-    highlighted = (highlight or names)[:MAX_HIGHLIGHTED]
+    default = [name for name in names if name in MODEL_COLORS]
+    highlighted = (highlight or default)[:MAX_HIGHLIGHTED]
     for result in results:
         x, y = points(result)
         value = format_number_br(result.metrics[metric], METRIC_DECIMALS)
@@ -260,7 +311,6 @@ def _draw_curves(
         axis.set_major_formatter(
             FuncFormatter(lambda value, _: format_number_br(value, AXIS_DECIMALS))
         )
-    return max(results, key=lambda result: result.metrics[metric])
 
 
 def _roc_points(result: ModelResult) -> tuple[NDArray, NDArray]:

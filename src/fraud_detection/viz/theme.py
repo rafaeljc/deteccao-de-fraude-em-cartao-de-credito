@@ -25,6 +25,9 @@ GRID_COLOR: Final = "#e7e7e7"
 AXIS_COLOR: Final = "#c2c2c2"
 NEUTRAL_GRAY: Final = "#b0b0b0"
 
+# Fundo das células destacadas em tabelas: o tom mais claro da escala sequencial
+HIGHLIGHT_BACKGROUND: Final = "#cce3fd"
+
 # Paleta categórica na ordem validada; nunca reordenar nem gerar cores extras
 CATEGORICAL_COLORS: Final = (
     "#257de0",  # azul
