@@ -1,6 +1,8 @@
 """Carregamento e inspeção da base de transações."""
 
+from pathlib import Path
 from typing import Final
+from urllib.request import urlretrieve
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -29,6 +31,36 @@ def load_dataset(url: str = DATA_URL) -> pd.DataFrame:
         Base com uma linha por transação.
     """
     return pd.read_csv(url)
+
+
+def load_dataset_cached(local_path: Path, url: str = DATA_URL) -> pd.DataFrame:
+    """Lê a base de uma cópia local, baixando-a da URL só se ela não existir.
+
+    Na primeira execução, o arquivo é baixado para ``local_path``; nas
+    seguintes, é lido de lá, sem novo download.
+
+    Args:
+        local_path: Arquivo CSV local da base.
+        url: Endereço do arquivo CSV.
+
+    Returns:
+        Base com uma linha por transação.
+    """
+    if not local_path.exists():
+        _download(url, local_path)
+    return pd.read_csv(local_path)
+
+
+def _download(url: str, path: Path) -> None:
+    """Baixa o arquivo num nome temporário e só o renomeia ao final.
+
+    Assim, um download interrompido não deixa um CSV incompleto no lugar do
+    arquivo final.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f"{path.name}.part")
+    urlretrieve(url, partial)
+    partial.replace(path)
 
 
 def summarize_dataset(df: pd.DataFrame) -> pd.DataFrame:
