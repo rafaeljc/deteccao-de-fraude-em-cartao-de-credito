@@ -16,6 +16,7 @@ from fraud_detection.evaluation import ModelResult
 from fraud_detection.viz.theme import (
     BACKGROUND,
     CLASS_LABELS,
+    FONT_SIZE,
     MODEL_COLORS,
     NEUTRAL_GRAY,
     SEQUENTIAL_CMAP,
@@ -23,6 +24,7 @@ from fraud_detection.viz.theme import (
     TEXT_SECONDARY,
     format_number_br,
     format_percent_br,
+    set_figure_title,
     set_title,
 )
 
@@ -53,12 +55,53 @@ def plot_confusion_matrix(result: ModelResult) -> Figure:
     Returns:
         Figura com a matriz 2 x 2.
     """
+    fig, ax = plt.subplots(figsize=(6, 4.8), layout="constrained")
+    _draw_confusion_matrix(ax, result)
+    set_title(
+        ax,
+        f"{result.name} encontra {_frauds_found(result)} fraudes",
+        f"Limiar {format_number_br(result.threshold, 2)} · percentual e cor "
+        "por classe real",
+    )
+    return fig
+
+
+def plot_confusion_matrices(results: list[ModelResult], title: str) -> Figure:
+    """Coloca as matrizes de confusão de vários modelos lado a lado.
+
+    Args:
+        results: Resultados dos modelos, na ordem dos painéis.
+        title: Frase com a conclusão da comparação.
+
+    Returns:
+        Figura com uma matriz por modelo.
+    """
+    fig, axes = plt.subplots(
+        1,
+        len(results),
+        figsize=(5 * len(results), 4.8),
+        layout="constrained",
+        squeeze=False,
+    )
+    for ax, result in zip(axes[0], results, strict=True):
+        _draw_confusion_matrix(ax, result)
+        ax.set_title(
+            f"{result.name} · limiar {format_number_br(result.threshold, 2)}\n"
+            f"encontra {_frauds_found(result)} fraudes",
+            fontsize=FONT_SIZE,
+            fontweight="bold",
+        )
+    set_figure_title(fig, title, "Percentual e cor por classe real")
+    return fig
+
+
+def _draw_confusion_matrix(ax: Axes, result: ModelResult) -> None:
+    """Desenha a matriz 2 x 2 com contagem e percentual em cada célula."""
     m = result.metrics
     counts = np.array([[m["tn"], m["fp"]], [m["fn"], m["tp"]]])
     shares = counts / counts.sum(axis=1, keepdims=True)
     labels = [CLASS_LABELS[NORMAL_CLASS], CLASS_LABELS[FRAUD_CLASS]]
 
-    fig, ax = plt.subplots(figsize=(6, 4.8), layout="constrained")
     ax.imshow(shares, cmap=SEQUENTIAL_CMAP, vmin=0, vmax=1)
     for row in range(2):
         for col in range(2):
@@ -81,15 +124,13 @@ def plot_confusion_matrix(result: ModelResult) -> Figure:
     ax.grid(False)
     for spine in ax.spines.values():
         spine.set_visible(False)
-    frauds = int(m["tp"] + m["fn"])
-    set_title(
-        ax,
-        f"{result.name} encontra {format_number_br(m['tp'])} de "
-        f"{format_number_br(frauds)} fraudes",
-        f"Limiar {format_number_br(result.threshold, 2)} · percentual e cor "
-        "por classe real",
-    )
-    return fig
+
+
+def _frauds_found(result: ModelResult) -> str:
+    """Texto "X de Y" com as fraudes encontradas e o total de fraudes."""
+    found = result.metrics["tp"]
+    total = found + result.metrics["fn"]
+    return f"{format_number_br(found)} de {format_number_br(total)}"
 
 
 def plot_roc_curves(
