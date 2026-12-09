@@ -26,6 +26,14 @@ MIN_RECALL: Final = 0.80
 # Limiar mais baixo pedido no desafio, para encontrar mais fraudes
 LOWER_THRESHOLD: Final = 0.3
 
+# Grade da busca de hiperparâmetros do XGBoost. Inclui os valores padrão da
+# biblioteca: profundidade 6, taxa de aprendizado 0,3 e 100 árvores
+XGBOOST_PARAM_GRID: Final = {
+    "max_depth": (3, 6, 9),
+    "learning_rate": (0.05, 0.1, 0.3),
+    "n_estimators": (100, 300),
+}
+
 # Colunas da base
 TARGET_COLUMN: Final = "Class"
 NORMAL_CLASS: Final = 0
