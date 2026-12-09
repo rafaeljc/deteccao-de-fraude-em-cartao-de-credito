@@ -8,8 +8,9 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.utils.class_weight import compute_class_weight
+from xgboost import XGBClassifier
 
-from fraud_detection.config import RANDOM_STATE
+from fraud_detection.config import FRAUD_CLASS, NORMAL_CLASS, RANDOM_STATE
 
 # Com 32 variáveis e mais de 200 mil transações, o padrão de 100 iterações
 # pode não bastar para o otimizador convergir
@@ -55,6 +56,41 @@ def build_random_forest() -> RandomForestClassifier:
     """
     return RandomForestClassifier(
         class_weight="balanced",
+        n_jobs=-1,
+        random_state=RANDOM_STATE,
+    )
+
+
+def compute_scale_pos_weight(y: pd.Series) -> float:
+    """Calcula o peso da fraude para o ``scale_pos_weight`` do XGBoost.
+
+    O peso é a quantidade de transações normais dividida pela de fraudes,
+    e as transações normais mantêm peso 1.
+
+    Args:
+        y: Classe de cada transação do treino.
+
+    Returns:
+        Quantas vezes cada fraude pesa mais que uma transação normal.
+    """
+    return float((y == NORMAL_CLASS).sum() / (y == FRAUD_CLASS).sum())
+
+
+def build_xgboost(scale_pos_weight: float) -> XGBClassifier:
+    """Cria o XGBoost com peso maior na classe fraude.
+
+    Os demais hiperparâmetros ficam no padrão da biblioteca até a busca de
+    hiperparâmetros.
+
+    Args:
+        scale_pos_weight: Peso de cada fraude no treino, em relação a uma
+            transação normal.
+
+    Returns:
+        Modelo ainda não treinado, que usa todos os núcleos da máquina.
+    """
+    return XGBClassifier(
+        scale_pos_weight=scale_pos_weight,
         n_jobs=-1,
         random_state=RANDOM_STATE,
     )
