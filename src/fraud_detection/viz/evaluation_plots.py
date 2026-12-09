@@ -1,18 +1,20 @@
-"""Gráficos de avaliação: matrizes de confusão, comparação de métricas e curvas."""
+"""Gráficos de avaliação: matrizes, métricas, curvas e busca de hiperparâmetros."""
 
 from collections.abc import Callable
 from typing import Final
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter
+from matplotlib.ticker import FuncFormatter, MultipleLocator
 from numpy.typing import NDArray
 from sklearn.metrics import precision_recall_curve, roc_curve
 
 from fraud_detection.config import FRAUD_CLASS, NORMAL_CLASS
-from fraud_detection.evaluation import ModelResult
+from fraud_detection.evaluation import METRIC_LABELS, ModelResult
+from fraud_detection.tuning import PARAM_LABELS, RECALL_STD_COLUMN
 from fraud_detection.viz.theme import (
     BACKGROUND,
     CLASS_LABELS,
@@ -43,6 +45,9 @@ DARK_CELL_THRESHOLD: Final = 0.5
 
 # Largura, em polegadas, de cada painel na comparação de matrizes
 PANEL_WIDTH: Final = 3.8
+
+# Busca de hiperparâmetros: marcas do eixo de 0,05 em 0,05, exatas com 2 casas
+SEARCH_TICK_STEP: Final = 0.05
 
 # Comparação de métricas: um painel por métrica, barras horizontais por modelo
 COMPARED_METRICS: Final = {"recall": "Recall", "precision": "Precisão", "f1": "F1"}
@@ -264,6 +269,76 @@ def plot_roc_pr_curves(
         ax.set(xlim=(0, 1), ylim=(0, 1.01))
     set_figure_title(fig, title, "Cada ponto de uma curva é um limiar de decisão")
     return fig
+
+
+def plot_search_results(
+    summary: pd.DataFrame, min_recall: float, title: str, model_name: str
+) -> Figure:
+    """Mostra o recall médio de cada combinação, com o desvio entre os folds.
+
+    Cada linha é uma combinação de hiperparâmetros, na ordem da tabela da
+    busca; a primeira, a escolhida, recebe a cor do modelo e as demais ficam
+    em cinza. A barra de erro vai de um desvio abaixo a um desvio acima da
+    média.
+
+    Args:
+        summary: Tabela de ``tuning.summarize_search``.
+        min_recall: Recall mínimo da regra de escolha.
+        title: Frase com a conclusão da busca.
+        model_name: Nome do modelo, que define a cor da combinação escolhida.
+
+    Returns:
+        Figura com um ponto e uma barra de erro por combinação.
+    """
+    recall = summary[METRIC_LABELS["recall"]]
+    std = summary[RECALL_STD_COLUMN]
+    labels = [_combination_label(row) for _, row in summary.iterrows()]
+    positions = np.arange(len(summary))
+    colors = [_model_color(model_name)] + [NEUTRAL_GRAY] * (len(summary) - 1)
+
+    fig, ax = plt.subplots(
+        figsize=(9, BAR_HEIGHT_INCHES * 0.7 * len(summary) + 1.6),
+        layout="constrained",
+    )
+    for position, mean, deviation, color in zip(
+        positions, recall, std, colors, strict=True
+    ):
+        ax.errorbar(
+            mean,
+            position,
+            xerr=deviation,
+            fmt="o",
+            color=color,
+            markersize=7,
+            capsize=3,
+            linewidth=1.5,
+        )
+    ax.axvline(
+        min_recall,
+        label=f"Recall mínimo ({format_number_br(min_recall, 2)})",
+        **REFERENCE_STYLE,
+    )
+    ax.set_yticks(positions, labels)
+    ax.invert_yaxis()
+    ax.tick_params(axis="y", length=0)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", visible=True)
+    ax.xaxis.set_major_locator(MultipleLocator(SEARCH_TICK_STEP))
+    ax.xaxis.set_major_formatter(
+        FuncFormatter(lambda value, _: format_number_br(value, 2))
+    )
+    ax.set_xlabel("Recall médio entre os folds")
+    ax.legend(loc="lower left")
+    set_title(ax, title, "Primeira linha: combinação escolhida · barra: ±1 desvio")
+    return fig
+
+
+def _combination_label(row: pd.Series) -> str:
+    """Texto curto com os hiperparâmetros de uma combinação."""
+    depth = int(row[PARAM_LABELS["max_depth"]])
+    rate = format_number_br(row[PARAM_LABELS["learning_rate"]], 2)
+    trees = int(row[PARAM_LABELS["n_estimators"]])
+    return f"profundidade {depth} · taxa {rate} · {trees} árvores"
 
 
 def _threshold_note(results: list[ModelResult]) -> str:

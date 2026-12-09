@@ -30,3 +30,16 @@ def highlight_best(frame: pd.DataFrame, decimals: int = 3) -> Styler:
     return frame.style.format(
         precision=decimals, decimal=",", thousands="."
     ).highlight_max(axis=0, props=HIGHLIGHT_STYLE)
+
+
+def format_table(frame: pd.DataFrame, decimals: int = 3) -> Styler:
+    """Formata a tabela com números no formato brasileiro, sem destaque.
+
+    Args:
+        frame: Tabela a exibir.
+        decimals: Casas decimais dos números não inteiros.
+
+    Returns:
+        Tabela formatada para exibição no notebook.
+    """
+    return frame.style.format(precision=decimals, decimal=",", thousands=".")
