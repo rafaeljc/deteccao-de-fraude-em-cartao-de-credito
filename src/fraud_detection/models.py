@@ -5,6 +5,7 @@ from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 import pandas as pd
+from joblib import Memory
 from sklearn.base import BaseEstimator
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
@@ -160,6 +161,36 @@ def fit_timed(model: Trainable, X: pd.DataFrame, y: pd.Series) -> float:
     start = time.perf_counter()
     model.fit(X, y)
     return time.perf_counter() - start
+
+
+def fit_timed_cached[M: Trainable](
+    model: M, X: pd.DataFrame, y: pd.Series, memory: Memory
+) -> tuple[M, float]:
+    """Treina o modelo com cache em disco e devolve o modelo e o tempo de treino.
+
+    Numa nova execução com o mesmo modelo, os mesmos hiperparâmetros e os
+    mesmos dados, o modelo treinado e o tempo são lidos do disco em vez de
+    recalculados; o tempo devolvido é, então, o do treino original. Como o
+    modelo pode vir do disco, use o modelo devolvido, não o que foi passado.
+
+    Args:
+        model: Modelo ainda não treinado.
+        X: Variáveis do treino.
+        y: Classe de cada transação do treino.
+        memory: Cache em disco do ``joblib``.
+
+    Returns:
+        Modelo treinado e duração do treino, em segundos.
+    """
+    return memory.cache(_fit_and_time)(model, X, y)
+
+
+def _fit_and_time[M: Trainable](
+    model: M, X: pd.DataFrame, y: pd.Series
+) -> tuple[M, float]:
+    """Treina o modelo e devolve o modelo treinado junto com o tempo."""
+    seconds = fit_timed(model, X, y)
+    return model, seconds
 
 
 def summarize_training_times(seconds: dict[str, float]) -> pd.DataFrame:
