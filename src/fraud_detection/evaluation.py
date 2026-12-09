@@ -10,6 +10,7 @@ from typing import Final, Protocol
 
 import numpy as np
 import pandas as pd
+from joblib import Memory
 from numpy.typing import ArrayLike, NDArray
 from sklearn.base import BaseEstimator
 from sklearn.metrics import (
@@ -122,6 +123,26 @@ def cross_validate_proba(
     proba = cross_val_predict(model, X, y, cv=folds, method="predict_proba")
     fraud_column = list(np.unique(y)).index(FRAUD_CLASS)
     return proba[:, fraud_column]
+
+
+def cross_validate_proba_cached(
+    model: BaseEstimator, X: pd.DataFrame, y: pd.Series, memory: Memory
+) -> NDArray[np.float64]:
+    """Faz o mesmo que ``cross_validate_proba``, com cache em disco.
+
+    Numa nova execução com o mesmo modelo, os mesmos hiperparâmetros e os
+    mesmos dados, as probabilidades são lidas do disco em vez de recalculadas.
+
+    Args:
+        model: Modelo ainda não treinado; é copiado em cada fold.
+        X: Variáveis do treino.
+        y: Classe de cada transação do treino.
+        memory: Cache em disco do ``joblib``.
+
+    Returns:
+        Probabilidade de fraude de cada transação, na ordem de ``X``.
+    """
+    return memory.cache(cross_validate_proba)(model, X, y)
 
 
 def compute_metrics(
