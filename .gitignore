@@ -25,6 +25,9 @@ env/
 # Ferramentas
 .ruff_cache/
 
+# Cache local dos resultados demorados do notebook (joblib)
+.cache/
+
 # Sistema e editores
 .DS_Store
 Thumbs.db
