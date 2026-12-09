@@ -15,6 +15,9 @@ DATA_URL: Final = (
 RANDOM_STATE: Final = 42
 TEST_SIZE: Final = 0.2
 
+# Validação cruzada estratificada no treino, usada para comparar os modelos
+CV_FOLDS: Final = 5
+
 # Colunas da base
 TARGET_COLUMN: Final = "Class"
 NORMAL_CLASS: Final = 0

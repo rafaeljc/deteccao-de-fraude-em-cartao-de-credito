@@ -4,12 +4,14 @@ Todo modelo passa pelas mesmas funções: as probabilidades previstas viram um
 ``ModelResult``, e os resultados viram uma tabela comparativa.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
+from sklearn.base import BaseEstimator
 from sklearn.metrics import (
     accuracy_score,
     average_precision_score,
@@ -19,8 +21,15 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
-from fraud_detection.config import DEFAULT_THRESHOLD, FRAUD_CLASS, NORMAL_CLASS
+from fraud_detection.config import (
+    CV_FOLDS,
+    DEFAULT_THRESHOLD,
+    FRAUD_CLASS,
+    NORMAL_CLASS,
+    RANDOM_STATE,
+)
 
 # Nomes das métricas na tabela comparativa, na ordem das colunas
 METRIC_LABELS: Final = {
@@ -36,6 +45,15 @@ METRIC_LABELS: Final = {
     "fp": "FP",
     "tn": "VN",
 }
+
+# Métricas da comparação entre modelos: em todas, maior é melhor
+COMPARISON_METRICS: Final = (
+    "recall",
+    "precision",
+    "f1",
+    "average_precision",
+    "roc_auc",
+)
 
 
 class ProbabilisticClassifier(Protocol):
@@ -81,6 +99,29 @@ def predict_fraud_proba(
     """
     fraud_column = list(model.classes_).index(FRAUD_CLASS)
     return model.predict_proba(X)[:, fraud_column]
+
+
+def cross_validate_proba(
+    model: BaseEstimator, X: pd.DataFrame, y: pd.Series
+) -> NDArray[np.float64]:
+    """Estima a probabilidade de fraude de cada transação por validação cruzada.
+
+    O treino é dividido em ``CV_FOLDS`` partes estratificadas. Cada parte
+    recebe as probabilidades de um modelo treinado nas outras, então nenhuma
+    transação é avaliada por um modelo que a viu no treino.
+
+    Args:
+        model: Modelo ainda não treinado; é copiado em cada fold.
+        X: Variáveis do treino.
+        y: Classe de cada transação do treino.
+
+    Returns:
+        Probabilidade de fraude de cada transação, na ordem de ``X``.
+    """
+    folds = StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
+    proba = cross_val_predict(model, X, y, cv=folds, method="predict_proba")
+    fraud_column = list(np.unique(y)).index(FRAUD_CLASS)
+    return proba[:, fraud_column]
 
 
 def compute_metrics(
@@ -152,11 +193,15 @@ def evaluate(
     )
 
 
-def results_to_frame(results: list[ModelResult]) -> pd.DataFrame:
+def results_to_frame(
+    results: list[ModelResult], metrics: Sequence[str] = tuple(METRIC_LABELS)
+) -> pd.DataFrame:
     """Monta a tabela comparativa, com uma linha por modelo.
 
     Args:
         results: Resultados dos modelos.
+        metrics: Métricas exibidas, nas chaves de ``METRIC_LABELS``; por
+            padrão, todas.
 
     Returns:
         Tabela indexada pelo nome do modelo, com as métricas em português.
@@ -165,4 +210,4 @@ def results_to_frame(results: list[ModelResult]) -> pd.DataFrame:
         [result.metrics for result in results],
         index=pd.Index([result.name for result in results], name="Modelo"),
     )
-    return frame[list(METRIC_LABELS)].rename(columns=METRIC_LABELS)
+    return frame[list(metrics)].rename(columns=METRIC_LABELS)
