@@ -41,6 +41,9 @@ PERCENT_DECIMALS: Final = 2
 # Matriz de confusão: texto branco nas células escuras
 DARK_CELL_THRESHOLD: Final = 0.5
 
+# Largura, em polegadas, de cada painel na comparação de matrizes
+PANEL_WIDTH: Final = 3.8
+
 
 def plot_confusion_matrix(result: ModelResult) -> Figure:
     """Desenha a matriz de confusão normalizada por classe real.
@@ -67,7 +70,10 @@ def plot_confusion_matrix(result: ModelResult) -> Figure:
 
 
 def plot_confusion_matrices(results: list[ModelResult], title: str) -> Figure:
-    """Coloca as matrizes de confusão de vários modelos lado a lado.
+    """Coloca as matrizes de confusão de vários modelos numa figura só.
+
+    Os painéis compartilham os eixos: as classes reais aparecem só no
+    primeiro painel, e o rótulo da classe prevista, uma vez para todos.
 
     Args:
         results: Resultados dos modelos, na ordem dos painéis.
@@ -79,19 +85,38 @@ def plot_confusion_matrices(results: list[ModelResult], title: str) -> Figure:
     fig, axes = plt.subplots(
         1,
         len(results),
-        figsize=(5 * len(results), 4.8),
+        figsize=(PANEL_WIDTH * len(results) + 1, 4.8),
         layout="constrained",
+        sharex=True,
+        sharey=True,
         squeeze=False,
     )
+    # Limiar único vai no subtítulo; limiares diferentes, no título de cada painel
+    thresholds = {result.threshold for result in results}
+    same_threshold = len(thresholds) == 1
     for ax, result in zip(axes[0], results, strict=True):
         _draw_confusion_matrix(ax, result)
+        ax.set_xlabel("")
+        ax.label_outer()
+        threshold = (
+            ""
+            if same_threshold
+            else f" · limiar {format_number_br(result.threshold, 2)}"
+        )
         ax.set_title(
-            f"{result.name} · limiar {format_number_br(result.threshold, 2)}\n"
-            f"encontra {_frauds_found(result)} fraudes",
+            f"{result.name}{threshold}\nencontra {_frauds_found(result)} fraudes",
             fontsize=FONT_SIZE,
             fontweight="bold",
         )
-    set_figure_title(fig, title, "Percentual e cor por classe real")
+    fig.supxlabel(
+        "Classe prevista", fontsize=FONT_SIZE, color=plt.rcParams["axes.labelcolor"]
+    )
+    threshold_note = (
+        f"Limiar {format_number_br(min(thresholds), 2)} em todos os modelos · "
+        if same_threshold
+        else ""
+    )
+    set_figure_title(fig, title, f"{threshold_note}percentual e cor por classe real")
     return fig
 
 
