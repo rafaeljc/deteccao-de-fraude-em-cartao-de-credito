@@ -1,8 +1,7 @@
-"""Criação e padronização de variáveis a partir das colunas originais da base."""
+"""Criação de variáveis a partir das colunas originais da base."""
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import StandardScaler
 
 from fraud_detection.config import (
     AMOUNT_COLUMN,
@@ -45,54 +44,3 @@ def add_hour_of_day(df: pd.DataFrame, column: str = TIME_COLUMN) -> pd.DataFrame
     """
     hours = df[column] // SECONDS_PER_HOUR % HOURS_PER_DAY
     return df.assign(**{HOUR_COLUMN: hours.astype(int)})
-
-
-def standardize(
-    X_train: pd.DataFrame, X_test: pd.DataFrame
-) -> tuple[pd.DataFrame, pd.DataFrame, StandardScaler]:
-    """Padroniza as variáveis com média e desvio calculados só no treino.
-
-    O teste recebe a mesma transformação, sem participar do cálculo: assim
-    nenhuma informação das transações de avaliação entra no treino.
-
-    Args:
-        X_train: Variáveis do treino.
-        X_test: Variáveis do teste.
-
-    Returns:
-        Treino e teste padronizados, com os mesmos nomes de coluna, e o scaler
-        ajustado.
-    """
-    scaler = StandardScaler().set_output(transform="pandas").fit(X_train)
-    return scaler.transform(X_train), scaler.transform(X_test), scaler
-
-
-def summarize_scaling(
-    X_train: pd.DataFrame,
-    X_train_scaled: pd.DataFrame,
-    X_test_scaled: pd.DataFrame,
-    columns: list[str],
-) -> pd.DataFrame:
-    """Compara média e desvio padrão antes e depois da padronização.
-
-    Args:
-        X_train: Treino antes da padronização.
-        X_train_scaled: Treino padronizado.
-        X_test_scaled: Teste padronizado.
-        columns: Variáveis a mostrar.
-
-    Returns:
-        Tabela com uma linha por variável e, para cada conjunto, a média e o
-        desvio padrão, arredondados em 3 casas para leitura.
-    """
-    sets = {
-        "Treino original": X_train,
-        "Treino padronizado": X_train_scaled,
-        "Teste padronizado": X_test_scaled,
-    }
-    stats = {}
-    for name, frame in sets.items():
-        stats[(name, "Média")] = frame[columns].mean()
-        stats[(name, "Desvio")] = frame[columns].std()
-    # Somar 0,0 troca o "-0,0" do arredondamento por "0,0"
-    return pd.DataFrame(stats).round(3) + 0.0

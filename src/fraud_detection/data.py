@@ -8,29 +8,14 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from fraud_detection.config import (
-    AMOUNT_RANGE_EDGES,
-    AMOUNT_RANGE_LABELS,
     DATA_URL,
     RANDOM_STATE,
     TARGET_COLUMN,
     TEST_SIZE,
-    TIME_COLUMN,
 )
 
 # Coluna da taxa de fraude nas tabelas por grupo
 FRAUD_RATE_COLUMN: Final = "Taxa de fraude (%)"
-
-
-def load_dataset(url: str = DATA_URL) -> pd.DataFrame:
-    """Lê a base de transações direto da URL, sem salvar arquivo local.
-
-    Args:
-        url: Endereço do arquivo CSV.
-
-    Returns:
-        Base com uma linha por transação.
-    """
-    return pd.read_csv(url)
 
 
 def load_dataset_cached(local_path: Path, url: str = DATA_URL) -> pd.DataFrame:
@@ -95,61 +80,6 @@ def count_duplicates(df: pd.DataFrame) -> int:
     return int(df.duplicated().sum())
 
 
-def summarize_duplicates_by_class(
-    df: pd.DataFrame, target: str = TARGET_COLUMN
-) -> pd.DataFrame:
-    """Mede, em cada classe, quantas linhas repetem uma linha anterior.
-
-    Args:
-        df: Base de transações.
-        target: Nome da coluna da classe.
-
-    Returns:
-        Tabela indexada pela classe, com as colunas ``Transações``,
-        ``Repetidas`` e ``Repetidas (%)`` (percentual de repetidas na classe).
-    """
-    repeated = df.duplicated().groupby(df[target]).agg(["size", "sum"])
-    repeated.columns = ["Transações", "Repetidas"]
-    return repeated.assign(
-        **{"Repetidas (%)": repeated["Repetidas"] / repeated["Transações"] * 100}
-    )
-
-
-def count_transactions_per_second(
-    df: pd.DataFrame, column: str = TIME_COLUMN
-) -> pd.Series:
-    """Conta quantas transações dividem cada segundo registrado em ``Time``.
-
-    Args:
-        df: Base de transações.
-        column: Nome da coluna de tempo, em segundos.
-
-    Returns:
-        Série indexada pelo segundo, com a quantidade de transações nele.
-    """
-    return df.groupby(column).size().rename("Transações no mesmo segundo")
-
-
-def bin_amount(amounts: pd.Series) -> pd.Series:
-    """Classifica cada valor de transação em uma das faixas de ``config``.
-
-    Cada faixa inclui o limite superior: 1,00 fica em "até 1" e 10,00 em
-    "1 a 10".
-
-    Args:
-        amounts: Valores das transações.
-
-    Returns:
-        Série categórica com o nome da faixa de cada transação.
-    """
-    return pd.cut(
-        amounts,
-        bins=list(AMOUNT_RANGE_EDGES),
-        labels=list(AMOUNT_RANGE_LABELS),
-        include_lowest=True,
-    ).rename("Faixa de valor")
-
-
 def compute_fraud_rate(
     df: pd.DataFrame, groups: pd.Series, target: str = TARGET_COLUMN
 ) -> pd.DataFrame:
@@ -210,20 +140,6 @@ def split_train_test(
     return X_train, X_test, y_train, y_test
 
 
-def count_shared_rows(first: pd.DataFrame, second: pd.DataFrame) -> int:
-    """Conta as linhas distintas que aparecem, idênticas, nos dois conjuntos.
-
-    Args:
-        first: Primeiro conjunto, por exemplo o treino.
-        second: Segundo conjunto, com as mesmas colunas.
-
-    Returns:
-        Quantidade de linhas distintas presentes nos dois.
-    """
-    shared = first.drop_duplicates().merge(second.drop_duplicates(), how="inner")
-    return len(shared)
-
-
 def summarize_split(y_train: pd.Series, y_test: pd.Series) -> pd.DataFrame:
     """Compara a quantidade de transações e de fraudes no treino e no teste.
 
@@ -264,47 +180,3 @@ def summarize_class_balance(
             "Proporção": df[column].value_counts(normalize=True),
         }
     ).sort_index()
-
-
-def describe_by_class(
-    df: pd.DataFrame, column: str, target: str = TARGET_COLUMN
-) -> pd.DataFrame:
-    """Calcula as estatísticas descritivas de uma coluna separadas por classe.
-
-    Args:
-        df: Base de transações.
-        column: Coluna a descrever.
-        target: Nome da coluna da classe.
-
-    Returns:
-        Tabela com uma linha por classe e as estatísticas nas colunas.
-    """
-    return df.groupby(target)[column].describe()
-
-
-def compute_target_correlation(
-    df: pd.DataFrame, target: str = TARGET_COLUMN
-) -> pd.Series:
-    """Calcula a correlação de cada variável com a classe.
-
-    Args:
-        df: Base de transações.
-        target: Nome da coluna da classe.
-
-    Returns:
-        Série indexada pelo nome da variável, em ordem crescente.
-    """
-    return df.corr()[target].drop(target).sort_values()
-
-
-def select_top_features(correlation: pd.Series, n: int) -> list[str]:
-    """Escolhe as variáveis com a correlação mais forte, positiva ou negativa.
-
-    Args:
-        correlation: Correlação de cada variável com a classe.
-        n: Quantidade de variáveis.
-
-    Returns:
-        Nomes das variáveis, da correlação mais forte para a mais fraca.
-    """
-    return correlation.abs().nlargest(n).index.tolist()

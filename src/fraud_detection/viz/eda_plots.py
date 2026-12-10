@@ -1,14 +1,10 @@
 """Gráficos da exploração dos dados."""
 
-import math
 from typing import Final
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-import seaborn as sns
 from matplotlib.axes import Axes
-from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 
@@ -16,15 +12,12 @@ from fraud_detection.config import (
     AMOUNT_COLUMN,
     FRAUD_CLASS,
     LOG_AMOUNT_COLUMN,
-    TARGET_COLUMN,
 )
 from fraud_detection.data import FRAUD_RATE_COLUMN
 from fraud_detection.viz.theme import (
-    AXIS_COLOR,
     BACKGROUND,
     CLASS_COLORS,
     CLASS_LABELS,
-    DIVERGING_CMAP,
     FONT_SIZE,
     NEUTRAL_GRAY,
     TEXT_PRIMARY,
@@ -41,12 +34,7 @@ PERCENT_DECIMALS: Final = 2
 
 # Eixos das variáveis com unidade conhecida
 AXIS_LABELS: Final = {AMOUNT_COLUMN: "Valor da transação"}
-LOG_TICKS: Final = (0, 1, 10, 100, 1_000, 10_000)
 
-# Densidades sobrepostas: preenchimento leve para as duas classes aparecerem
-FILL_ALPHA: Final = 0.15
-SMALL_MULTIPLES_COLUMNS: Final = 3
-TOP_FEATURES_IN_TITLE: Final = 3
 HISTOGRAM_BINS: Final = 80
 SKEW_DECIMALS: Final = 2
 
@@ -151,123 +139,6 @@ def plot_fraud_rate(rates: pd.DataFrame, title: str, xlabel: str) -> Figure:
     return fig
 
 
-def plot_boxplot_by_class(
-    df: pd.DataFrame, column: str, title: str, log_scale: bool = False
-) -> Figure:
-    """Desenha um boxplot horizontal por classe, com os valores atípicos.
-
-    Args:
-        df: Base de transações.
-        column: Variável a comparar.
-        title: Frase com a conclusão do gráfico.
-        log_scale: Se verdadeiro, usa ``log(1 + x)`` no eixo.
-
-    Returns:
-        Figura com um boxplot por classe.
-    """
-    classes = sorted(CLASS_LABELS)
-    values = _scale(df[column], log_scale)
-    groups = [values[df[TARGET_COLUMN] == label] for label in classes]
-
-    fig, ax = plt.subplots(figsize=(9, 3.2), layout="constrained")
-    boxes = ax.boxplot(
-        groups,
-        orientation="horizontal",
-        tick_labels=[CLASS_LABELS[label] for label in classes],
-        widths=0.5,
-        patch_artist=True,
-        medianprops={"color": TEXT_PRIMARY, "linewidth": 2},
-        whiskerprops={"color": TEXT_SECONDARY},
-        capprops={"color": TEXT_SECONDARY},
-    )
-    for label, box, fliers in zip(
-        classes, boxes["boxes"], boxes["fliers"], strict=True
-    ):
-        box.set(facecolor=CLASS_COLORS[label], edgecolor=CLASS_COLORS[label])
-        fliers.set(
-            marker="o",
-            markersize=3,
-            markerfacecolor="none",
-            markeredgecolor=CLASS_COLORS[label],
-            alpha=0.4,
-        )
-    ax.invert_yaxis()
-    ax.tick_params(axis="y", length=0)
-    _format_value_axis(ax, column, log_scale)
-    _use_vertical_grid(ax)
-    set_title(
-        ax, title, "Caixa: 50% centrais · linha: mediana · círculos: valores atípicos"
-    )
-    return fig
-
-
-def plot_target_correlation(correlation: pd.Series) -> Figure:
-    """Desenha a correlação de cada variável com a classe em barras horizontais.
-
-    Args:
-        correlation: Série de ``data.compute_target_correlation``.
-
-    Returns:
-        Figura com uma barra por variável, colorida pela escala divergente.
-    """
-    limit = correlation.abs().max()
-    colors = DIVERGING_CMAP(Normalize(-limit, limit)(correlation.to_numpy()))
-
-    fig, ax = plt.subplots(figsize=(9, 8), layout="constrained")
-    ax.barh(correlation.index, correlation.to_numpy(), height=0.7, color=colors)
-    ax.axvline(0, color=AXIS_COLOR, linewidth=1)
-    ax.margins(y=0.01)
-    ax.invert_yaxis()
-    ax.tick_params(axis="y", length=0)
-    ax.xaxis.set_major_formatter(
-        FuncFormatter(lambda value, _: format_number_br(value, 1))
-    )
-    ax.set_xlabel("Correlação com a classe (fraude = 1)")
-    _use_vertical_grid(ax)
-    strongest = correlation.abs().nlargest(TOP_FEATURES_IN_TITLE).index.tolist()
-    set_title(
-        ax,
-        f"{_join_names(strongest)} têm a correlação mais forte com a fraude",
-        "Correlação de Pearson de cada variável com a classe, na base completa",
-    )
-    return fig
-
-
-def plot_top_features_by_class(
-    df: pd.DataFrame, features: list[str], title: str
-) -> Figure:
-    """Compara a densidade de várias variáveis por classe, uma por painel.
-
-    Args:
-        df: Base de transações.
-        features: Variáveis a mostrar, na ordem dos painéis.
-        title: Frase com a conclusão do gráfico.
-
-    Returns:
-        Figura com um painel por variável e uma legenda no primeiro painel.
-    """
-    rows = math.ceil(len(features) / SMALL_MULTIPLES_COLUMNS)
-    fig, axes = plt.subplots(
-        rows,
-        SMALL_MULTIPLES_COLUMNS,
-        figsize=(10, 2.8 * rows + 0.8),
-        layout="constrained",
-        squeeze=False,
-    )
-    panels = axes.flatten()
-    for ax, feature in zip(panels, features, strict=False):
-        _draw_class_densities(ax, df[feature], df[TARGET_COLUMN])
-        ax.set_title(feature, fontsize=FONT_SIZE, fontweight="bold")
-        ax.set(xlabel="", ylabel="")
-    for ax in panels[len(features) :]:
-        ax.axis("off")
-    panels[0].legend()
-    set_figure_title(
-        fig, title, "Densidade normalizada dentro de cada classe, na base completa"
-    )
-    return fig
-
-
 def plot_log_transform(
     df: pd.DataFrame,
     title: str,
@@ -314,52 +185,7 @@ def plot_log_transform(
     return fig
 
 
-def _draw_class_densities(ax: Axes, values: pd.Series, classes: pd.Series) -> None:
-    """Desenha uma curva de densidade por classe, sem passar dos dados reais.
-
-    A altura da densidade não tem unidade de leitura direta, por isso os
-    números do eixo y ficam ocultos; o que importa é a forma das curvas.
-    """
-    for label, color in CLASS_COLORS.items():
-        sns.kdeplot(
-            x=values[classes == label],
-            ax=ax,
-            color=color,
-            fill=True,
-            alpha=FILL_ALPHA,
-            linewidth=2,
-            cut=0,
-            label=CLASS_LABELS[label],
-        )
-    ax.tick_params(axis="y", labelleft=False, length=0)
-
-
-def _scale(values: pd.Series, log_scale: bool) -> pd.Series:
-    """Aplica ``log(1 + x)`` quando pedido, preservando os valores iguais a zero."""
-    if not log_scale:
-        return values
-    return pd.Series(np.log1p(values.to_numpy()), index=values.index, name=values.name)
-
-
-def _format_value_axis(ax: Axes, column: str, log_scale: bool) -> None:
-    """Escreve o eixo x em valores reais, mesmo quando a escala é log."""
-    label = AXIS_LABELS.get(column, column)
-    if log_scale:
-        ax.set_xticks(np.log1p(LOG_TICKS), [format_number_br(t) for t in LOG_TICKS])
-        label = f"{label} (escala log)"
-    else:
-        ax.xaxis.set_major_formatter(
-            FuncFormatter(lambda value, _: format_number_br(value))
-        )
-    ax.set_xlabel(label)
-
-
 def _use_vertical_grid(ax: Axes) -> None:
     """Troca a grade horizontal do tema pela vertical, para barras deitadas."""
     ax.grid(axis="y", visible=False)
     ax.grid(axis="x", visible=True)
-
-
-def _join_names(names: list[str]) -> str:
-    """Junta nomes como em português: "A, B e C"."""
-    return f"{', '.join(names[:-1])} e {names[-1]}" if len(names) > 1 else names[0]

@@ -1,21 +1,17 @@
 """Construção dos modelos de classificação."""
 
-import time
-from typing import Final, Literal, Protocol, Self
+from typing import Final, Literal
 
-import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import make_pipeline as make_resampling_pipeline
 from imblearn.under_sampling import RandomUnderSampler
-from joblib import Memory
 from sklearn.base import BaseEstimator, clone
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
-from sklearn.utils.class_weight import compute_class_weight
 from xgboost import XGBClassifier
 
 from fraud_detection.config import FRAUD_CLASS, NORMAL_CLASS, RANDOM_STATE
@@ -23,14 +19,6 @@ from fraud_detection.config import FRAUD_CLASS, NORMAL_CLASS, RANDOM_STATE
 # Com 32 variáveis e mais de 200 mil transações, o padrão de 100 iterações
 # pode não bastar para o otimizador convergir
 LOGISTIC_MAX_ITER: Final = 1000
-
-
-class Trainable(Protocol):
-    """Qualquer modelo com o ``fit`` do scikit-learn."""
-
-    def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:
-        """Treina o modelo com as variáveis e as classes do treino."""
-        ...
 
 
 def build_logistic_regression(
@@ -103,7 +91,7 @@ def build_random_forest() -> RandomForestClassifier:
     """Cria o Random Forest com peso maior na classe fraude.
 
     Os demais hiperparâmetros, como o número de árvores e a profundidade,
-    ficam no padrão do scikit-learn até a busca de hiperparâmetros.
+    ficam no padrão do scikit-learn.
 
     Returns:
         Modelo ainda não treinado, que usa todos os núcleos da máquina.
@@ -167,7 +155,7 @@ def build_sampling_candidates(model: XGBClassifier) -> dict[str, BaseEstimator]:
     """
     unweighted = clone(model).set_params(scale_pos_weight=1)
     return {
-        "Peso de classe (atual)": clone(model),
+        "Peso na fraude": clone(model),
         "Sem compensação": unweighted,
         "Undersampling": make_resampling_pipeline(
             RandomUnderSampler(random_state=RANDOM_STATE), clone(unweighted)
@@ -176,81 +164,3 @@ def build_sampling_candidates(model: XGBClassifier) -> dict[str, BaseEstimator]:
             SMOTE(random_state=RANDOM_STATE), clone(unweighted)
         ),
     }
-
-
-def fit_timed(model: Trainable, X: pd.DataFrame, y: pd.Series) -> float:
-    """Treina o modelo e mede quanto tempo o treino levou.
-
-    Args:
-        model: Modelo ainda não treinado; é treinado no próprio objeto.
-        X: Variáveis do treino.
-        y: Classe de cada transação do treino.
-
-    Returns:
-        Duração do treino, em segundos.
-    """
-    start = time.perf_counter()
-    model.fit(X, y)
-    return time.perf_counter() - start
-
-
-def fit_timed_cached[M: Trainable](
-    model: M, X: pd.DataFrame, y: pd.Series, memory: Memory
-) -> tuple[M, float]:
-    """Treina o modelo com cache em disco e devolve o modelo e o tempo de treino.
-
-    Numa nova execução com o mesmo modelo, os mesmos hiperparâmetros e os
-    mesmos dados, o modelo treinado e o tempo são lidos do disco em vez de
-    recalculados; o tempo devolvido é, então, o do treino original. Como o
-    modelo pode vir do disco, use o modelo devolvido, não o que foi passado.
-
-    Args:
-        model: Modelo ainda não treinado.
-        X: Variáveis do treino.
-        y: Classe de cada transação do treino.
-        memory: Cache em disco do ``joblib``.
-
-    Returns:
-        Modelo treinado e duração do treino, em segundos.
-    """
-    return memory.cache(_fit_and_time)(model, X, y)
-
-
-def _fit_and_time[M: Trainable](
-    model: M, X: pd.DataFrame, y: pd.Series
-) -> tuple[M, float]:
-    """Treina o modelo e devolve o modelo treinado junto com o tempo."""
-    seconds = fit_timed(model, X, y)
-    return model, seconds
-
-
-def summarize_training_times(seconds: dict[str, float]) -> pd.DataFrame:
-    """Monta a tabela com o tempo de treino de cada modelo.
-
-    Args:
-        seconds: Duração do treino, em segundos, por nome do modelo.
-
-    Returns:
-        Tabela indexada pelo nome do modelo.
-    """
-    return pd.DataFrame(
-        {"Tempo de treino (s)": list(seconds.values())},
-        index=pd.Index(list(seconds), name="Modelo"),
-    ).round(1)
-
-
-def compute_balanced_weights(y: pd.Series) -> pd.Series:
-    """Calcula o peso de cada classe na opção ``class_weight="balanced"``.
-
-    O peso de uma classe é o total de transações dividido por duas vezes a
-    quantidade de transações daquela classe.
-
-    Args:
-        y: Classe de cada transação do treino.
-
-    Returns:
-        Série indexada pela classe, com o peso de cada uma.
-    """
-    classes = np.unique(y)
-    weights = compute_class_weight("balanced", classes=classes, y=y)
-    return pd.Series(weights, index=pd.Index(classes, name=y.name), name="Peso")

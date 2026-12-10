@@ -1,20 +1,18 @@
-"""Gráficos de avaliação: matrizes, métricas, curvas e busca de hiperparâmetros."""
+"""Gráficos de avaliação: matrizes de confusão e curvas ROC e de precisão e recall."""
 
 from collections.abc import Callable
 from typing import Final
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter, MultipleLocator
+from matplotlib.ticker import FuncFormatter
 from numpy.typing import NDArray
 from sklearn.metrics import precision_recall_curve, roc_curve
 
 from fraud_detection.config import FRAUD_CLASS, NORMAL_CLASS
-from fraud_detection.evaluation import METRIC_LABELS, ModelResult
-from fraud_detection.tuning import PARAM_LABELS, RECALL_STD_COLUMN
+from fraud_detection.evaluation import ModelResult
 from fraud_detection.viz.theme import (
     BACKGROUND,
     CLASS_LABELS,
@@ -45,15 +43,6 @@ DARK_CELL_THRESHOLD: Final = 0.5
 
 # Largura, em polegadas, de cada painel na comparação de matrizes
 PANEL_WIDTH: Final = 3.8
-
-# Busca de hiperparâmetros: marcas do eixo de 0,05 em 0,05, exatas com 2 casas
-SEARCH_TICK_STEP: Final = 0.05
-
-# Comparação de métricas: um painel por métrica, barras horizontais por modelo
-COMPARED_METRICS: Final = {"recall": "Recall", "precision": "Precisão", "f1": "F1"}
-BAR_HEIGHT_INCHES: Final = 0.55
-VALUE_LABEL_GAP: Final = 0.02
-METRIC_AXIS_LIMIT: Final = 1.2  # espaço à direita para o valor da barra
 
 
 def plot_confusion_matrix(result: ModelResult) -> Figure:
@@ -166,62 +155,6 @@ def _frauds_found(result: ModelResult) -> str:
     return f"{format_number_br(found)} de {format_number_br(total)}"
 
 
-def plot_metric_comparison(results: list[ModelResult], title: str) -> Figure:
-    """Compara recall, precisão e F1 dos modelos, um painel por métrica.
-
-    Os painéis compartilham os eixos: os modelos aparecem só no primeiro, e a
-    escala vai de 0 a 1 em todos. Cada barra tem a cor fixa do modelo e o
-    valor escrito na ponta.
-
-    Args:
-        results: Resultados dos modelos, na ordem das linhas.
-        title: Frase com a conclusão da comparação.
-
-    Returns:
-        Figura com um painel por métrica.
-    """
-    names = [result.name for result in results]
-    positions = np.arange(len(results))
-    colors = [_model_color(name) for name in names]
-    fig, axes = plt.subplots(
-        1,
-        len(COMPARED_METRICS),
-        figsize=(12, BAR_HEIGHT_INCHES * len(results) + 1.6),
-        layout="constrained",
-        sharex=True,
-        sharey=True,
-        squeeze=False,
-    )
-    for ax, (metric, label) in zip(axes[0], COMPARED_METRICS.items(), strict=True):
-        values = [result.metrics[metric] for result in results]
-        ax.barh(positions, values, color=colors, height=0.6)
-        for position, value in zip(positions, values, strict=True):
-            ax.text(
-                value + VALUE_LABEL_GAP,
-                position,
-                format_number_br(value, METRIC_DECIMALS),
-                va="center",
-                color=TEXT_PRIMARY,
-            )
-        ax.set_title(label, fontsize=FONT_SIZE, fontweight="bold", loc="left")
-        ax.grid(axis="y", visible=False)
-        ax.grid(axis="x", visible=True)
-        ax.tick_params(axis="y", length=0)
-        ax.label_outer()
-    first = axes[0][0]
-    first.set_yticks(positions, names)
-    first.invert_yaxis()
-    first.set_xlim(0, METRIC_AXIS_LIMIT)
-    first.set_xticks(np.linspace(0, 1, 5))
-    first.xaxis.set_major_formatter(
-        FuncFormatter(lambda value, _: format_number_br(value, 2))
-    )
-    set_figure_title(
-        fig, title, f"{_threshold_note(results)} · valor na ponta da barra"
-    )
-    return fig
-
-
 def plot_roc_pr_curves(
     results: list[ModelResult], title: str, highlight: list[str] | None = None
 ) -> Figure:
@@ -269,76 +202,6 @@ def plot_roc_pr_curves(
         ax.set(xlim=(0, 1), ylim=(0, 1.01))
     set_figure_title(fig, title, "Cada ponto de uma curva é um limiar de decisão")
     return fig
-
-
-def plot_search_results(
-    summary: pd.DataFrame, min_recall: float, title: str, model_name: str
-) -> Figure:
-    """Mostra o recall médio de cada combinação, com o desvio entre os folds.
-
-    Cada linha é uma combinação de hiperparâmetros, na ordem da tabela da
-    busca; a primeira, a escolhida, recebe a cor do modelo e as demais ficam
-    em cinza. A barra de erro vai de um desvio abaixo a um desvio acima da
-    média.
-
-    Args:
-        summary: Tabela de ``tuning.summarize_search``.
-        min_recall: Recall mínimo da regra de escolha.
-        title: Frase com a conclusão da busca.
-        model_name: Nome do modelo, que define a cor da combinação escolhida.
-
-    Returns:
-        Figura com um ponto e uma barra de erro por combinação.
-    """
-    recall = summary[METRIC_LABELS["recall"]]
-    std = summary[RECALL_STD_COLUMN]
-    labels = [_combination_label(row) for _, row in summary.iterrows()]
-    positions = np.arange(len(summary))
-    colors = [_model_color(model_name)] + [NEUTRAL_GRAY] * (len(summary) - 1)
-
-    fig, ax = plt.subplots(
-        figsize=(9, BAR_HEIGHT_INCHES * 0.7 * len(summary) + 1.6),
-        layout="constrained",
-    )
-    for position, mean, deviation, color in zip(
-        positions, recall, std, colors, strict=True
-    ):
-        ax.errorbar(
-            mean,
-            position,
-            xerr=deviation,
-            fmt="o",
-            color=color,
-            markersize=7,
-            capsize=3,
-            linewidth=1.5,
-        )
-    ax.axvline(
-        min_recall,
-        label=f"Recall mínimo ({format_number_br(min_recall, 2)})",
-        **REFERENCE_STYLE,
-    )
-    ax.set_yticks(positions, labels)
-    ax.invert_yaxis()
-    ax.tick_params(axis="y", length=0)
-    ax.grid(axis="y", visible=False)
-    ax.grid(axis="x", visible=True)
-    ax.xaxis.set_major_locator(MultipleLocator(SEARCH_TICK_STEP))
-    ax.xaxis.set_major_formatter(
-        FuncFormatter(lambda value, _: format_number_br(value, 2))
-    )
-    ax.set_xlabel("Recall médio entre os folds")
-    ax.legend(loc="lower left")
-    set_title(ax, title, "Primeira linha: combinação escolhida · barra: ±1 desvio")
-    return fig
-
-
-def _combination_label(row: pd.Series) -> str:
-    """Texto curto com os hiperparâmetros de uma combinação."""
-    depth = int(row[PARAM_LABELS["max_depth"]])
-    rate = format_number_br(row[PARAM_LABELS["learning_rate"]], 2)
-    trees = int(row[PARAM_LABELS["n_estimators"]])
-    return f"profundidade {depth} · taxa {rate} · {trees} árvores"
 
 
 def _threshold_note(results: list[ModelResult]) -> str:
