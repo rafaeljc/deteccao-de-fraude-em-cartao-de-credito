@@ -12,7 +12,9 @@ from matplotlib.ticker import FuncFormatter
 from fraud_detection.config import RANDOM_STATE
 from fraud_detection.explainability import probability_to_log_odds
 from fraud_detection.viz.theme import (
-    DIVERGING_CMAP,
+    NEGATIVE_COLOR,
+    POSITIVE_COLOR,
+    SEQUENTIAL_CMAP,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     format_number_br,
@@ -24,9 +26,6 @@ WATERFALL_DISPLAY: Final = 10
 VALUE_DECIMALS: Final = 2
 AXIS_DECIMALS: Final = 1
 
-# Polos da escala divergente: vermelho empurra para fraude, azul para normal
-TOWARD_FRAUD: Final = DIVERGING_CMAP(1.0)
-TOWARD_NORMAL: Final = DIVERGING_CMAP(0.0)
 LABEL_GAP_FRACTION: Final = 0.01
 
 
@@ -36,7 +35,7 @@ def plot_shap_beeswarm(
     """Mostra o impacto de cada variável em todas as decisões, um ponto por transação.
 
     As variáveis vêm ordenadas pelo impacto médio, em valor absoluto. A cor do
-    ponto é o valor da variável na transação, na escala divergente do projeto.
+    ponto é o valor da variável na transação: quanto mais escuro, maior.
 
     Args:
         explanation: Valores SHAP de ``explainability.compute_shap_values``.
@@ -53,7 +52,7 @@ def plot_shap_beeswarm(
     shap.plots.beeswarm(
         explanation,
         max_display=max_display,
-        color=DIVERGING_CMAP,
+        color=SEQUENTIAL_CMAP,
         ax=ax,
         show=False,
         plot_size=None,
@@ -104,7 +103,7 @@ def plot_shap_waterfall(
     positions = np.arange(len(values))
 
     fig, ax = plt.subplots(figsize=(9, 0.45 * len(values) + 1.8), layout="constrained")
-    colors = [TOWARD_FRAUD if value > 0 else TOWARD_NORMAL for value in values]
+    colors = [POSITIVE_COLOR if value > 0 else NEGATIVE_COLOR for value in values]
     ax.barh(positions, values, left=starts, color=colors, height=0.7)
     span = max(starts.max(), output, base) - min(starts.min(), output, base)
     for position, (start, value) in enumerate(zip(starts, values, strict=True)):

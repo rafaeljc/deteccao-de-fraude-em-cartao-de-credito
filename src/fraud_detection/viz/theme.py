@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Final
 
 import matplotlib as mpl
-import matplotlib.pyplot as plt
 from matplotlib import cycler
 from matplotlib.axes import Axes
 from matplotlib.colors import Colormap, LinearSegmentedColormap
@@ -51,13 +50,13 @@ MODEL_COLORS: Final = {
     "XGBoost": CATEGORICAL_COLORS[2],
 }
 
-# Escalas contínuas: magnitude (um tom só) e polaridade (dois polos e centro neutro)
+# Magnitude (maior ou menor): gradiente de um tom só, do claro ao escuro
 SEQUENTIAL_CMAP: Final[Colormap] = LinearSegmentedColormap.from_list(
     "fraud_sequential", ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
 )
-DIVERGING_CMAP: Final[Colormap] = LinearSegmentedColormap.from_list(
-    "fraud_diverging", ["#257de0", "#efefef", "#ec4647"]
-)
+# Sinal: vermelho para negativo, azul para positivo
+NEGATIVE_COLOR: Final = "#ec4647"
+POSITIVE_COLOR: Final = "#257de0"
 
 # Tipografia e exportação
 FONT_SIZE: Final = 10
@@ -198,52 +197,3 @@ def save_figure(fig: Figure, name: str, output_dir: Path) -> Path:
     path = output_dir / f"{name}.png"
     fig.savefig(path, dpi=EXPORT_DPI, bbox_inches="tight")
     return path
-
-
-def plot_palette() -> Figure:
-    """Mostra as cores das classes, dos modelos e as escalas contínuas do projeto.
-
-    Returns:
-        Figura com as amostras de cor, cada uma com nome e código hexadecimal.
-    """
-    swatches = {
-        **{f"Classe\n{CLASS_LABELS[k]}": c for k, c in CLASS_COLORS.items()},
-        **{f"Modelo\n{name}": color for name, color in MODEL_COLORS.items()},
-        "Neutro\nsem destaque": NEUTRAL_GRAY,
-    }
-    fig, (ax_swatch, ax_seq, ax_div) = plt.subplots(
-        3, 1, figsize=(9, 4), height_ratios=[3, 0.6, 0.6], layout="constrained"
-    )
-    _draw_swatches(ax_swatch, swatches)
-    set_title(ax_swatch, "Paleta do projeto", "Cores validadas para daltonismo")
-    _draw_gradient(ax_seq, SEQUENTIAL_CMAP, "Escala sequencial: magnitude")
-    _draw_gradient(
-        ax_div, DIVERGING_CMAP, "Escala divergente: negativo, zero e positivo"
-    )
-    return fig
-
-
-def _draw_swatches(ax: Axes, swatches: dict[str, str]) -> None:
-    """Desenha uma amostra por cor, com o nome e o hexadecimal abaixo."""
-    for position, (label, color) in enumerate(swatches.items()):
-        ax.add_patch(plt.Rectangle((position, 0.45), 0.9, 0.55, color=color))
-        ax.text(position, 0.38, label, fontsize=8, va="top")
-        ax.annotate(
-            color,
-            xy=(position, 0.38),
-            xytext=(0, -24),
-            textcoords="offset points",
-            fontsize=8,
-            va="top",
-            color=TEXT_SECONDARY,
-        )
-    ax.set_xlim(0, len(swatches))
-    ax.set_ylim(0, 1)
-    ax.axis("off")
-
-
-def _draw_gradient(ax: Axes, cmap: Colormap, label: str) -> None:
-    """Desenha a escala contínua como uma faixa horizontal com legenda à esquerda."""
-    ax.imshow([[i / 255 for i in range(256)]], aspect="auto", cmap=cmap)
-    ax.set_title(label, fontsize=FONT_SIZE, pad=4)
-    ax.axis("off")
