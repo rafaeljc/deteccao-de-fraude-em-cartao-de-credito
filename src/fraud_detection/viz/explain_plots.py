@@ -9,6 +9,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 
+from fraud_detection.config import RANDOM_STATE
 from fraud_detection.explainability import probability_to_log_odds
 from fraud_detection.viz.theme import (
     DIVERGING_CMAP,
@@ -46,6 +47,9 @@ def plot_shap_beeswarm(
         Figura com uma linha por variável.
     """
     fig, ax = plt.subplots(figsize=(9, 0.4 * max_display + 1.8), layout="constrained")
+    # O beeswarm sorteia a posição dos pontos com o gerador global do NumPy e
+    # não aceita semente própria; sem fixá-la, a figura muda a cada execução
+    np.random.seed(RANDOM_STATE)
     shap.plots.beeswarm(
         explanation,
         max_display=max_display,
