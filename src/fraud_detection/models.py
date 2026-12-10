@@ -5,8 +5,11 @@ from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 import pandas as pd
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import make_pipeline as make_resampling_pipeline
+from imblearn.under_sampling import RandomUnderSampler
 from joblib import Memory
-from sklearn.base import BaseEstimator
+from sklearn.base import BaseEstimator, clone
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
@@ -145,6 +148,34 @@ def build_xgboost(scale_pos_weight: float) -> XGBClassifier:
         n_jobs=-1,
         random_state=RANDOM_STATE,
     )
+
+
+def build_sampling_candidates(model: XGBClassifier) -> dict[str, BaseEstimator]:
+    """Monta variantes do modelo com formas diferentes de tratar o desbalanceamento.
+
+    Todas mantêm os hiperparâmetros do modelo recebido. As variantes com
+    reamostragem tiram o peso da fraude, para não compensar o desbalanceamento
+    duas vezes. A reamostragem fica num ``Pipeline`` do imbalanced-learn, que a
+    aplica só no treino: na validação cruzada, cada fold de avaliação segue
+    com as transações reais.
+
+    Args:
+        model: XGBoost com os hiperparâmetros escolhidos e peso na fraude.
+
+    Returns:
+        Variantes ainda não treinadas, pelo nome usado nas tabelas.
+    """
+    unweighted = clone(model).set_params(scale_pos_weight=1)
+    return {
+        "Peso de classe (atual)": clone(model),
+        "Sem compensação": unweighted,
+        "Undersampling": make_resampling_pipeline(
+            RandomUnderSampler(random_state=RANDOM_STATE), clone(unweighted)
+        ),
+        "SMOTE": make_resampling_pipeline(
+            SMOTE(random_state=RANDOM_STATE), clone(unweighted)
+        ),
+    }
 
 
 def fit_timed(model: Trainable, X: pd.DataFrame, y: pd.Series) -> float:
